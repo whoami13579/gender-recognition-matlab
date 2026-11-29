@@ -1,13 +1,17 @@
 function directory = demoFigures(options)
-baseline = demoCV("baseline", options, false);
-nested = demoCV("nested", options, false);
+baseline = demoCV("baseline", options);
+nested = demoCV("nested", options);
 hasBaseline = strlength(baseline.OutputDirectory) > 0;
 hasNested = strlength(nested.OutputDirectory) > 0;
 hasAttempt = strlength(options.IndependentAttempt) > 0;
 assert(hasBaseline || hasNested || hasAttempt, 'genderRecognition:DemoMissingArtifact', ...
     'No plots to generate. Set BaselineRun, NestedRun or IndependentAttempt.');
+bundle = [];
 if hasAttempt
-    bundle = demoModels(options, false);
+    bundle = demoModels(options);
+end
+verifyDemoArtifacts(baseline, nested, bundle);
+if hasAttempt
     independent = demoIndependent(bundle, options, false);
     hasAttempt = independent.Status == "complete";
     assert(hasBaseline || hasNested || hasAttempt, 'genderRecognition:DemoMissingArtifact', ...
@@ -27,18 +31,11 @@ for run = {baseline, nested}
     plotCrossValidationRun(current, fullfile(staging, mode), options.FoldROC, current.Context);
 end
 if hasBaseline && hasNested
-    try
-        context = "Course-profile training";
-        if options.Synthetic
-            context = "Synthetic fixture";
-        end
-        plotCrossValidationComparison(baseline, nested, staging, context);
-    catch cause
-        if ~strcmp(cause.identifier, 'genderRecognition:IncompatibleCVRuns')
-            rethrow(cause);
-        end
-        fprintf('Paired comparison omitted because the runs use different data or partitions.\n');
+    context = "Course-profile training";
+    if options.Synthetic
+        context = "Synthetic fixture";
     end
+    plotCrossValidationComparison(baseline, nested, staging, context);
 end
 if hasAttempt
     plotIndependentTestRun(independent.OutputDirectory, fullfile(staging, "independent"));

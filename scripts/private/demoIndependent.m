@@ -3,31 +3,35 @@ context = "Official independent testing";
 if bundle.Synthetic
     context = "Synthetic independent testing";
 end
-[directory, metadata] = selectAttempt(bundle, options);
+explicit = strlength(options.IndependentAttempt) > 0;
+requested = "";
+if ~explicit
+    requested = finalInternal.resolvePath(options.TestingPath);
+end
+[directory, metadata] = selectAttempt(bundle, options, requested);
 if ~isempty(metadata) && string(metadata.Status) == "complete"
-    result = completed(directory, context);
+    result = completed(directory, context, "saved");
     return
 end
 
-if evaluate
+if explicit
+    status = string(metadata.Status);
+elseif evaluate
     destination = fullfile(finalInternal.resolvePath(options.OutputDirectory), "independent-test");
-    run = run_independent_testing(bundle.OutputDirectory, options.TestingPath, ...
+    run = run_independent_testing(bundle.OutputDirectory, requested, ...
         OutputDirectory=destination, GeneratePlots=false);
     directory = run.OutputDirectory;
     if run.Status == "complete"
-        result = completed(directory, context);
+        result = completed(directory, context, "new");
         return
     end
     metadata = readMetadata(directory);
     status = run.Status;
 elseif bundle.TrainingIntegrityDefect
     status = "blocked";
-elseif ~isempty(metadata) && any(string(metadata.Status) == ["blocked", "incomplete"])
-    status = string(metadata.Status);
 else
-    testPath = finalInternal.resolvePath(options.TestingPath);
     status = "ready";
-    if ~isfolder(testPath) && ~isfile(testPath)
+    if ~isfolder(requested) && ~isfile(requested)
         status = "unavailable";
     end
 end
@@ -53,7 +57,7 @@ switch status
 end
 end
 
-function [directory, metadata] = selectAttempt(bundle, options)
+function [directory, metadata] = selectAttempt(bundle, options, requested)
 directory = "";
 metadata = [];
 if strlength(options.IndependentAttempt) > 0
@@ -71,6 +75,7 @@ parents = unique([fullfile(bundle.OutputDirectory, "independent-test"), ...
     fullfile(output, "independent-test")]);
 complete = strings(0, 1);
 unavailable = strings(0, 1);
+other = strings(0, 1);
 for parent = parents
     entries = dir(fullfile(parent, 'attempt-*', 'test-metadata.json'));
     for entry = entries.'
@@ -86,9 +91,17 @@ for parent = parents
             continue
         end
         if matches
+            stored = recordedTestingPath(candidate);
             if string(candidate.Status) == "complete"
-                complete(end + 1, 1) = string(entry.folder); %#ok<AGROW>
-            elseif string(candidate.Status) == "unavailable"
+                if sameTestingPath(stored, requested)
+                    complete(end + 1, 1) = string(entry.folder); %#ok<AGROW>
+                else
+                    if strlength(stored) == 0
+                        stored = "(testing path not recorded)";
+                    end
+                    other(end + 1, 1) = string(entry.folder) + " evaluated " + stored; %#ok<AGROW>
+                end
+            elseif string(candidate.Status) == "unavailable" && sameTestingPath(stored, requested)
                 unavailable(end + 1, 1) = string(entry.folder); %#ok<AGROW>
             end
         end
@@ -96,16 +109,45 @@ for parent = parents
 end
 if numel(complete) > 1
     error('genderRecognition:DemoAmbiguousRun', ...
-        'Multiple completed independent attempts for this bundle. Set IndependentAttempt to one of:\n%s', ...
+        ['Multiple completed independent attempts match the frozen bundle and TestingPath. ' ...
+        'Set IndependentAttempt to one of:\n%s'], ...
         strjoin(complete, newline));
 elseif isscalar(complete)
     directory = complete(1);
+elseif ~isempty(other)
+    error('genderRecognition:DemoTestingPathMismatch', ...
+        ['No completed attempt for the configured TestingPath (%s). ' ...
+        'The frozen bundle has these completed attempts:\n%s\n' ...
+        'Set IndependentAttempt to display a saved evaluation, or call ' ...
+        'run_independent_testing directly to deliberately evaluate the requested dataset.'], ...
+        requested, strjoin(other, newline));
 elseif isscalar(unavailable)
     directory = unavailable(1);
 end
 if strlength(directory) > 0
     metadata = readMetadata(directory);
 end
+end
+
+function path = recordedTestingPath(metadata)
+path = "";
+if isfield(metadata, 'TestingPath') && ischar(metadata.TestingPath) && isrow(metadata.TestingPath)
+    path = string(metadata.TestingPath);
+end
+end
+
+function same = sameTestingPath(stored, requested)
+same = false;
+if strlength(stored) == 0
+    return
+end
+try
+    stored = finalInternal.resolvePath(stored);
+catch
+    % An inaccessible or invalid recorded directory requires explicit selection.
+    return
+end
+same = stored == requested || (ispc && strcmpi(stored, requested));
 end
 
 function metadata = readMetadata(directory)
@@ -127,10 +169,17 @@ if isfield(metadata, 'ModelManifestSHA256')
 end
 end
 
-function result = completed(directory, context)
+function result = completed(directory, context, source)
 [records, metadata] = loadIndependentTestRun(directory);
-fprintf('\n%s | complete | %s | frozen revision %s\nLocal attempt: %s\n', ...
-    context, metadata.CompletedUTC, metadata.TrainingRevision, directory);
+testingPath = recordedTestingPath(metadata);
+assert(strlength(testingPath) > 0, 'genderRecognition:DemoProvenanceUnavailable', ...
+    'The selected completed attempt has no recorded testing directory (%s).', directory);
+description = "Loaded saved independent evaluation";
+if source == "new"
+    description = "Newly evaluated independent results";
+end
+fprintf('\n%s | %s | complete | %s | frozen revision %s\nLocal attempt: %s\nEvaluated testing directory: %s\n', ...
+    context, description, metadata.CompletedUTC, metadata.TrainingRevision, directory, testingPath);
 fprintf('In-memory inference medians in ms for a batch of %d images.\n', metadata.BatchSize);
 summary = table([records.Method].', 100*[records.Accuracy].', [records.AUC].', ...
     1000*arrayfun(@(r) r.Timing.Inference.Classifier.MedianSeconds, records(:)), ...
@@ -143,5 +192,7 @@ for record = records(:).'
     disp(record.ConfusionMatrix);
 end
 result = struct('Context', context, 'Status', "complete", 'OutputDirectory', directory, ...
-    'Records', records, 'Summary', summary);
+    'Records', records, 'Summary', summary, 'Source', source, 'TestingPath', testingPath, ...
+    'TrainingRevision', string(metadata.TrainingRevision), 'CompletedUTC', string(metadata.CompletedUTC), ...
+    'NumEvaluationSamples', metadata.BatchSize, 'OfficialEvaluation', metadata.OfficialEvaluation);
 end

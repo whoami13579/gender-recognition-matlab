@@ -24,11 +24,7 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             config.ExportResults = true;
             run = run_cross_validation(testCase.Training, config);
             testCase.Baseline = run.OutputDirectory;
-            config.Mode = "nested";
-            methodKeys = ["pca_bayes", "lda_bayes", "pca_mlp", "lda_mlp"];
-            for key = methodKeys
-                config.Search.Candidates.(key) = {};
-            end
+            config = nestedConfig(config);
             run = run_cross_validation(testCase.Training, config);
             testCase.Nested = run.OutputDirectory;
 
@@ -131,8 +127,164 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
 
             copy = fullfile(fileparts(path), "attempt-second");
             copyfile(path, copy);
-            testCase.verifyError(@() run_demo("independent-status", args{:}), ...
+            testCase.verifyError(@() run_demo("independent-status", args{:}, TestingPath=testCase.Testing), ...
                 'genderRecognition:DemoAmbiguousRun');
+        end
+
+        function rejectsDifferentIndependentPathBeforeCreatingAttempt(testCase)
+            config = testCase.options();
+            config.OutputDirectory = fullfile(testCase.Output, "different-holdouts");
+            config.TestingPath = testCase.Testing;
+            args = namedargs2cell(config);
+            a = run_demo("independent", args{:});
+            testCase.assertEqual(a.Independent.Status, "complete");
+            other = fullfile(testCase.Work, "second-holdout");
+            copyfile(testCase.Testing, other);
+            images = dir(fullfile(other, "*.png"));
+            changePixel(fullfile(images(1).folder, images(1).name));
+            config.TestingPath = other;
+            args = namedargs2cell(config);
+            before = testCase.fileList();
+            models = loadFinalModels(testCase.Final);
+            testCase.verifyError(@() run_demo("independent", args{:}), ...
+                'genderRecognition:DemoTestingPathMismatch');
+            testCase.verifyError(@() run_demo("independent-status", args{:}), ...
+                'genderRecognition:DemoTestingPathMismatch');
+            testCase.verifyEqual(testCase.fileList(), before);
+            testCase.verifyEqual(loadFinalModels(testCase.Final), models);
+
+            b = run_independent_testing(testCase.Final, other, GeneratePlots=false, ...
+                OutputDirectory=fullfile(config.OutputDirectory, "independent-test"));
+            testCase.assertEqual(b.Status, "complete");
+            selected = run_demo("independent", args{:});
+            testCase.verifyEqual(selected.Independent.OutputDirectory, b.OutputDirectory);
+            testCase.verifyEqual(selected.Independent.Source, "saved");
+        end
+
+        function reusesCanonicalPathsAndShowsActualOfflineProvenance(testCase)
+            original = fullfile(testCase.Work, "offline-holdout");
+            copyfile(testCase.Testing, original);
+            config = testCase.options();
+            config.OutputDirectory = fullfile(testCase.Output, "offline-evaluation");
+            config.TestingPath = original;
+            [output, first] = capturedDemo("independent", config);
+            testCase.assertEqual(first.Independent.Status, "complete");
+            testCase.verifyEqual(first.Independent.Source, "new");
+            testCase.verifyTrue(contains(output, "Newly evaluated independent results"));
+            [parent, name] = fileparts(original);
+            if ispc
+                name = upper(name);
+            end
+            config.TestingPath = fullfile(parent, name, "..", name);
+            [output, saved] = capturedDemo("independent", config);
+            testCase.verifyEqual(saved.Independent.Summary, first.Independent.Summary);
+            testCase.verifyEqual(saved.Independent.Source, "saved");
+            testCase.verifyTrue(contains(output, "Loaded saved independent evaluation"));
+            testCase.verifyTrue(contains(output, "Evaluated testing directory: " + first.Independent.TestingPath));
+
+            movefile(original, original + "-moved");
+            testCase.assertFalse(isfolder(original));
+            config.IndependentAttempt = first.Independent.OutputDirectory;
+            config.TestingPath = missing;
+            before = testCase.fileList();
+            [output, saved] = capturedDemo("independent-status", config);
+            testCase.verifyEqual(saved.Independent.Summary, first.Independent.Summary);
+            testCase.verifyEqual(saved.Independent.Source, "saved");
+            testCase.verifyEqual(saved.Independent.TestingPath, first.Independent.TestingPath);
+            testCase.verifyEqual(saved.Independent.NumEvaluationSamples, 6);
+            testCase.verifyFalse(saved.Independent.OfficialEvaluation);
+            for item = ["Loaded saved independent evaluation", "Evaluated testing directory: " + ...
+                    saved.Independent.TestingPath, saved.Independent.OutputDirectory, ...
+                    saved.Independent.TrainingRevision, saved.Independent.CompletedUTC, "6 images", ...
+                    "Synthetic independent testing"]
+                testCase.verifyTrue(contains(output, item), item);
+            end
+            testCase.verifyEqual(testCase.fileList(), before);
+        end
+
+        function rejectsGenuinelyDifferentTrainingDataset(testCase)
+            training = fullfile(testCase.Work, "other-training");
+            mkdir(training);
+            [~, ~, ~, settings] = cvFixture(training);
+            images = dir(fullfile(training, "*.png"));
+            changePixel(fullfile(images(1).folder, images(1).name));
+            settings.OutputDirectory = fullfile(testCase.Work, "other-cv");
+            settings.ExportResults = true;
+            different = run_cross_validation(training, settings);
+            config = testCase.options();
+            config.BaselineRun = different.OutputDirectory;
+            args = namedargs2cell(config);
+            testCase.verifyError(@() run_demo("quick", args{:}), 'genderRecognition:DemoArtifactMismatch');
+            testCase.verifyError(@() run_demo("quick", args{:}, CVMode="baseline"), ...
+                'genderRecognition:DemoArtifactMismatch');
+            single = run_demo("results", args{:}, CVMode="baseline");
+            testCase.verifyEqual(single.Baseline.OutputDirectory, different.OutputDirectory);
+            models = run_demo("models", args{:});
+            testCase.verifyEqual(models.Final.OutputDirectory, testCase.Final);
+        end
+
+        function rejectsDifferentOuterFoldsBeforeComparison(testCase)
+            [~, ~, ~, settings] = cvFixture();
+            settings = nestedConfig(settings);
+            settings.Partition.RandomSeed = 91;
+            settings.OutputDirectory = fullfile(testCase.Work, "other-folds");
+            settings.ExportResults = true;
+            different = run_cross_validation(testCase.Training, settings);
+            baseline = loadCrossValidationRun(testCase.Baseline);
+            testCase.assertNotEqual(baseline.Partition.SampleToFold(:), different.Partition.SampleToFold(:));
+            config = testCase.options();
+            config.NestedRun = different.OutputDirectory;
+            args = namedargs2cell(config);
+            before = testCase.fileList();
+            testCase.verifyError(@() run_demo("results", args{:}), 'genderRecognition:DemoArtifactMismatch');
+            testCase.verifyError(@() run_demo("figures", args{:}), 'genderRecognition:DemoArtifactMismatch');
+            testCase.verifyEqual(testCase.fileList(), before);
+            single = run_demo("results", args{:}, CVMode="nested");
+            testCase.verifyEqual(single.Nested.OutputDirectory, different.OutputDirectory);
+        end
+
+        function missingDatasetProvenanceAllowsStandaloneInspection(testCase)
+            copy = fullfile(testCase.Work, "legacy-baseline");
+            copyfile(testCase.Baseline, copy);
+            path = fullfile(copy, "experiment-metadata.json");
+            metadata = jsondecode(fileread(path));
+            metadata.Dataset = rmfield(metadata.Dataset, 'DecodedSHA256');
+            writelines(jsonencode(metadata), path);
+            config = testCase.options();
+            config.BaselineRun = copy;
+            args = namedargs2cell(config);
+            testCase.verifyError(@() run_demo("quick", args{:}), ...
+                'genderRecognition:DemoProvenanceUnavailable');
+            single = run_demo("results", args{:}, CVMode="baseline");
+            testCase.verifyEqual(single.Baseline.OutputDirectory, copy);
+        end
+
+        function allowsDifferentRevisionsAndConfigurationsButRejectsMixedScopes(testCase)
+            copy = fullfile(testCase.Work, "baseline-other-revision");
+            copyfile(testCase.Baseline, copy);
+            path = fullfile(copy, "experiment-metadata.json");
+            metadata = jsondecode(fileread(path));
+            metadata.RepositoryCommit = "synthetic-previous-revision";
+            writelines(jsonencode(metadata), path);
+            config = testCase.options();
+            config.BaselineRun = copy;
+            [output, quick] = capturedDemo("quick", config);
+            testCase.verifyTrue(contains(output, "Training artifact compatibility verified"));
+            testCase.verifyNotEqual(string(quick.Baseline.Metadata.RepositoryCommit), quick.Final.Revision);
+            testCase.verifyNotEqual(string(quick.Baseline.Metadata.RepositoryCommit), ...
+                string(quick.Nested.Metadata.RepositoryCommit));
+            testCase.verifyEqual(quick.Baseline.Config.Pipeline.PCA.NumComponents, 2);
+            testCase.verifyEqual(quick.Nested.Config.Pipeline.PCA.NumComponents, 3);
+            testCase.verifyEqual(quick.Final.Summary.NumFeatures(1), 10);
+
+            metadata.Dataset.MatchesExpectedProfile = true;
+            writelines(jsonencode(metadata), path);
+            args = namedargs2cell(config);
+            testCase.verifyError(@() run_demo("quick", args{:}), 'genderRecognition:DemoDataScope');
+            config.CVMode = "baseline";
+            config.Synthetic = false;
+            args = namedargs2cell(config);
+            testCase.verifyError(@() run_demo("quick", args{:}), 'genderRecognition:DemoDataScope');
         end
 
         function ambiguousCVRequiresExplicitSelection(testCase)
@@ -181,6 +333,20 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             names = sort(string(fullfile({entries.folder}, {entries.name})));
         end
     end
+end
+
+function config = nestedConfig(config)
+config.Mode = "nested";
+config.Pipeline.PCA.NumComponents = 3;
+for key = ["pca_bayes", "lda_bayes", "pca_mlp", "lda_mlp"]
+    config.Search.Candidates.(key) = {};
+end
+end
+
+function changePixel(path)
+pixels = imread(path);
+pixels(1) = bitxor(pixels(1), uint8(1));
+imwrite(pixels, path);
 end
 
 function [output, result] = capturedDemo(action, config)

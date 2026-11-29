@@ -27,10 +27,13 @@ results/presentation/                         # 已建簡報與備援
 | `TestingPath` | `test`。只有獨立測試相關動作會存取。 |
 | `BaselineRun`、`NestedRun` | 指定有 `experiment-metadata.json` 的完整實驗。省略時搜尋 `results/cross-validation` 與展示輸出的對應子目錄。 |
 | `FinalRun` | 指定含 `model-manifest.json` 的驗證模型目錄。省略時搜尋 `results/final-evaluation` 與展示輸出的對應子目錄。 |
-| `IndependentAttempt` | 指定含 `test-metadata.json` 的獨立測試。獨立測試動作會自動尋找與模型相符的唯一已完成記錄，搜尋模型或展示輸出的子目錄。 `figures` 使用明確指定的獨立測試結果。 |
+| `IndependentAttempt` | 指定含 `test-metadata.json` 的獨立測試。省略時在模型或展示輸出的子目錄尋找與凍結模型及正規化後的 `TestingPath` 相符的已完成記錄。`figures` 使用明確指定的獨立測試結果。 |
+| `CVMode` | 預設 `"both"`。可用 `"baseline"` 或 `"nested"` 選定 `results`、`figures` 或 `quick` 要使用的單一 CV 模式。 |
 | `OutputDirectory` | `results/demo`。新產出應放在 Git 忽略的本機目錄。 |
 
 有多個相符實驗時，依提示填入預先選好的路徑。報告採用 Issue #11 的 `91c6d5e` 基準與巢狀實驗。另一份本機基準版本為 `66f82ff`。正式最終模型在 `984e14d` 擬合。程式顯示各筆來源及資料範圍。合成測試使用 `Synthetic=true` 與合成產物。
+
+合併展示之前，程式以已存的訓練資料指紋（依序記錄的檔名與解碼像素）、樣本數及資料範圍確認相容性，並比對基準與巢狀實驗的外折分派。如果最終模型記錄了經驗證的巢狀選參建議，亦會檢查所選巢狀實驗的建議檔校驗碼與選參流程。依公告設定擬合的模型沒有連結建議檔。各階段的程式版本與超參數可以不同。若產物不相容或缺少來源資訊，依診斷選擇相容的產物。可用 `run_demo("results", CVMode="baseline", BaselineRun=baselineDir)` 或相應的巢狀指令單獨查詢，再用 `run_demo("models", FinalRun=finalDir)` 單獨檢查模型。
 
 ## 執行展示
 
@@ -74,7 +77,7 @@ matlab -wait -batch "setup; run_demo('quick',BaselineRun='results/cross-validati
 | `models`、`image` | 驗證模型，或用同一張影像執行四條流程。用 `ShowFigures=true` 可顯示原圖和前處理結果。 |
 | `figures` | 重建平均 ROC、準確率／AUC 與計算成本。加 `FoldROC=true` 匯出逐折曲線。`ShowFigures=true` 在 MATLAB 顯示 ROC PNG，展示後可關閉。 |
 | `independent-status` | 查已存結果或狀態，例如可執行、資料缺少、所選失敗記錄。只檢視，不執行評估。 |
-| `independent` | 重用已完成評估，或用凍結模型與既有完整性檢查評估指定測試路徑。檢查回傳狀態。 |
+| `independent` | 重用符合測試路徑的已完成評估，或顯示明確指定的已存評估。找不到可用結果且沒有其他路徑的完成記錄時，才用凍結模型評估指定路徑。檢查回傳狀態。 |
 | `baseline`、`train` | 明確執行基準五折或擬合與驗證最終模型，輸出至新目錄。 |
 
 CV 表有準確率、AUC 與折間樣本標準差、降維後維度、分類器／投影／標準化／合計參數、分類器與完整流程的訓練和推論時間。ROC 保留實測座標及隨機排序對角線。正式已存四條曲線重合。折間標準差描述各折變動。基準、巢狀外折與最終設定可能不同。PCA + MLP 最終使用 20 維，巢狀外折使用 10 維。
@@ -85,16 +88,26 @@ CV 表有準確率、AUC 與折間樣本標準差、降維後維度、分類器�
 
 ## 獨立測試與備援
 
-有正式已完成記錄時，用 `run_demo("independent-status", a{:}, IndependentAttempt=attempt, ShowFigures=true)` 顯示正確凍結模型的準確率、AUC、ROC、混淆矩陣及兩種記憶體內批次推論時間。要匯出獨立圖表，用 `run_demo("figures", a{:}, IndependentAttempt=attempt)`。
+自動選擇會比對正規化後的路徑，在 Windows 不區分路徑大小寫。若多份完成記錄符合相同模型與路徑，請明確指定 `IndependentAttempt`。若同一模型已有其他測試路徑的完成記錄，且沒有符合目前路徑的結果，兩種獨立測試動作均以 `DemoTestingPathMismatch` 停止。路徑相符只代表儲存位置相同，無法確認資料內容仍相同。選擇已存結果時不會掃描影像內容。
 
-若已取得正式保留資料但尚未評估，確認所選資料夾與凍結模型，再執行：
+要明確顯示某次評估，用 `run_demo("independent-status", a{:}, IndependentAttempt=attempt, ShowFigures=true)`。程式驗證該次評估與所選凍結模型的關聯。即使原測試目錄已不在本機，仍可離線讀取。畫面會標記載入或新評估、實際測試目錄、記錄目錄、凍結模型版本、完成時間、樣本數及正式或合成範圍。已完成的結果包含準確率、AUC、ROC、混淆矩陣及兩種記憶體內推論時間。要匯出圖表，用 `run_demo("figures", a{:}, IndependentAttempt=attempt)`。
+
+若已取得正式保留資料且模型尚無已完成測試記錄，執行：
 
 ```matlab
 r = run_demo("independent", a{:});
 disp(r.Independent.Status);
 ```
 
-新檔案會寫入 `OutputDirectory/independent-test`。狀態必須是 `complete` 才能展示結果。正式測試目錄缺少時，程式說明模型已備妥、正式結果待補。合成圖表與結果有獨立標記，只供驗證功能。保留受阻或不完整記錄以調查原因，維持保留資料的最終評估用途。
+若遇到路徑不符，且已確認要評估新取得的目錄，直接指定凍結模型、資料及本機輸出目錄：
+
+```matlab
+r = run_independent_testing(finalDir, newTestingDir, ...
+    OutputDirectory="results/demo/independent-test");
+disp(r.Status);
+```
+
+展示程式會把新記錄寫入其 `OutputDirectory/independent-test`，直接執行評估則寫入該指令指定的 `OutputDirectory`。狀態必須是 `complete` 才能展示結果。正式測試目錄缺少時，程式說明模型已備妥、正式結果待補。合成圖表與結果有獨立標記，只供驗證功能。保留受阻或不完整記錄以調查原因，維持保留資料的最終評估用途。
 
 缺少模型時，私下複製驗證過的完整目錄，或在展示前用課程訓練資料準備：
 

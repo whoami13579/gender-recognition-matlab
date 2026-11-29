@@ -10,6 +10,7 @@ arguments
     options.TestingPath (1,1) string = "test"
     options.BaselineRun (1,1) string = ""
     options.NestedRun (1,1) string = ""
+    options.CVMode (1,1) string {mustBeMember(options.CVMode, ["both", "baseline", "nested"])} = "both"
     options.FinalRun (1,1) string = ""
     options.IndependentAttempt (1,1) string = ""
     options.OutputDirectory (1,1) string = "results/demo"
@@ -32,10 +33,22 @@ function demo = execute(action, options)
 demo = struct();
 switch action
     case {"quick", "results"}
-        demo.Baseline = demoCV("baseline", options, true);
-        demo.Nested = demoCV("nested", options, true);
+        demo.Baseline = demoCV("baseline", options);
+        demo.Nested = demoCV("nested", options);
+        final = [];
         if action == "quick"
-            [demo.Final, pipelines] = demoModels(options, true);
+            [final, pipelines] = demoModels(options);
+        end
+        verifyDemoArtifacts(demo.Baseline, demo.Nested, final);
+        if options.CVMode ~= "nested"
+            showDemoCV(demo.Baseline, "baseline", options.FoldDetails);
+        end
+        if options.CVMode ~= "baseline"
+            showDemoCV(demo.Nested, "nested", options.FoldDetails);
+        end
+        if action == "quick"
+            demo.Final = final;
+            showDemoModels(demo.Final, pipelines, true);
             if strlength(options.ImagePath) > 0
                 demo.Prediction = demoImage(pipelines, options);
             end
@@ -47,18 +60,22 @@ switch action
             'OutputDirectory', destination, 'GeneratePlots', false));
         fprintf('Use BaselineRun to display this saved training-side run.\n');
     case "train"
-        baseline = demoCV("baseline", options, false);
-        nested = demoCV("nested", options, false);
+        options.CVMode = "both";
+        baseline = demoCV("baseline", options);
+        nested = demoCV("nested", options);
         destination = fullfile(finalInternal.resolvePath(options.OutputDirectory), "final-evaluation");
         demo.Final = run_final_training(options.TrainingPath, OutputDirectory=destination, ...
             BaselineRun=baseline.OutputDirectory, NestedRun=nested.OutputDirectory, Synthetic=options.Synthetic);
     case "models"
-        demo.Final = demoModels(options, true);
+        [demo.Final, pipelines] = demoModels(options);
+        showDemoModels(demo.Final, pipelines, true);
     case "image"
-        [demo.Final, pipelines] = demoModels(options, false);
+        [demo.Final, pipelines] = demoModels(options);
+        showDemoModels(demo.Final, pipelines, false);
         demo.Prediction = demoImage(pipelines, options);
     case {"independent-status", "independent"}
-        demo.Final = demoModels(options, false);
+        [demo.Final, pipelines] = demoModels(options);
+        showDemoModels(demo.Final, pipelines, false);
         demo.Independent = demoIndependent(demo.Final, options, action == "independent");
         if options.ShowFigures && demo.Independent.Status == "complete"
             ax = plotROCCurves(demo.Independent.Records);
