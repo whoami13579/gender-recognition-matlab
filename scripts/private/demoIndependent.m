@@ -1,16 +1,26 @@
-function result = demoIndependent(bundle, options, evaluate)
+function result = demoIndependent(bundle, options, evaluate, discover, source)
+if nargin < 4
+    discover = true;
+end
+if nargin < 5
+    source = "saved";
+end
 context = "Official independent testing";
 if bundle.Synthetic
     context = "Synthetic independent testing";
 end
 explicit = strlength(options.IndependentAttempt) > 0;
 requested = "";
-if ~explicit
+if ~explicit && strlength(options.TestingPath) > 0
     requested = finalInternal.resolvePath(options.TestingPath);
 end
-[directory, metadata] = selectAttempt(bundle, options, requested);
+directory = "";
+metadata = [];
+if discover || explicit
+    [directory, metadata] = selectAttempt(bundle, options, requested);
+end
 if ~isempty(metadata) && string(metadata.Status) == "complete"
-    result = completed(directory, context, "saved");
+    result = completed(directory, context, source);
     return
 end
 
@@ -25,7 +35,7 @@ elseif evaluate
         result = completed(directory, context, "new");
         return
     end
-    metadata = readMetadata(directory);
+    metadata = demoTestAttempt(directory, bundle);
     status = run.Status;
 elseif bundle.TrainingIntegrityDefect
     status = "blocked";
@@ -64,9 +74,7 @@ if strlength(options.IndependentAttempt) > 0
     directory = finalInternal.resolvePath(options.IndependentAttempt);
     assert(isfile(fullfile(directory, 'test-metadata.json')), 'genderRecognition:DemoMissingArtifact', ...
         'IndependentAttempt must point to a local attempt with test-metadata.json.');
-    metadata = readMetadata(directory);
-    assert(matchesBundle(metadata, bundle), 'genderRecognition:DemoIndependentMismatch', ...
-        'The selected independent attempt belongs to a different frozen bundle or data scope.');
+    metadata = demoTestAttempt(directory, bundle);
     return
 end
 
@@ -83,27 +91,27 @@ for parent = parents
             continue
         end
         try
-            candidate = readMetadata(entry.folder);
-            matches = matchesBundle(candidate, bundle);
+            candidate = demoTestAttempt(entry.folder, bundle);
         catch cause
+            if strcmp(cause.identifier, 'genderRecognition:DemoIndependentMismatch')
+                continue
+            end
             [~, name] = fileparts(entry.folder);
             fprintf('Skipping invalid independent attempt %s (%s).\n', name, cause.identifier);
             continue
         end
-        if matches
-            stored = recordedTestingPath(candidate);
-            if string(candidate.Status) == "complete"
-                if sameTestingPath(stored, requested)
-                    complete(end + 1, 1) = string(entry.folder); %#ok<AGROW>
-                else
-                    if strlength(stored) == 0
-                        stored = "(testing path not recorded)";
-                    end
-                    other(end + 1, 1) = string(entry.folder) + " evaluated " + stored; %#ok<AGROW>
+        stored = recordedTestingPath(candidate);
+        if string(candidate.Status) == "complete"
+            if sameTestingPath(stored, requested)
+                complete(end + 1, 1) = string(entry.folder); %#ok<AGROW>
+            else
+                if strlength(stored) == 0
+                    stored = "(testing path not recorded)";
                 end
-            elseif string(candidate.Status) == "unavailable" && sameTestingPath(stored, requested)
-                unavailable(end + 1, 1) = string(entry.folder); %#ok<AGROW>
+                other(end + 1, 1) = string(entry.folder) + " evaluated " + stored; %#ok<AGROW>
             end
+        elseif string(candidate.Status) == "unavailable" && sameTestingPath(stored, requested)
+            unavailable(end + 1, 1) = string(entry.folder); %#ok<AGROW>
         end
     end
 end
@@ -125,7 +133,7 @@ elseif isscalar(unavailable)
     directory = unavailable(1);
 end
 if strlength(directory) > 0
-    metadata = readMetadata(directory);
+    metadata = demoTestAttempt(directory, bundle);
 end
 end
 
@@ -150,27 +158,8 @@ end
 same = stored == requested || (ispc && strcmpi(stored, requested));
 end
 
-function metadata = readMetadata(directory)
-metadata = jsondecode(fileread(fullfile(directory, 'test-metadata.json')));
-assert(isequal(metadata.SchemaVersion, 1) && ...
-    any(string(metadata.Status) == ["complete", "unavailable", "blocked", "incomplete"]) && ...
-    metadata.OfficialEvaluation == (string(metadata.Status) == "complete" && ~metadata.Synthetic), ...
-    'genderRecognition:FinalArtifactInvalid', 'Invalid independent attempt metadata.');
-end
-
-function matches = matchesBundle(metadata, bundle)
-matches = metadata.Synthetic == bundle.Synthetic && ...
-    string(metadata.TrainingRevision) == bundle.Revision && ...
-    string(metadata.TrainingConfigurationSHA256) == bundle.ConfigurationSHA256 && ...
-    string(metadata.FrozenUTC) == bundle.FrozenUTC && ...
-    string(metadata.TrainingCompletedUTC) == bundle.CompletedUTC;
-if isfield(metadata, 'ModelManifestSHA256')
-    matches = matches && string(metadata.ModelManifestSHA256) == bundle.ManifestSHA256;
-end
-end
-
 function result = completed(directory, context, source)
-[records, metadata] = loadIndependentTestRun(directory);
+[metadata, records] = demoTestAttempt(directory, []);
 testingPath = recordedTestingPath(metadata);
 assert(strlength(testingPath) > 0, 'genderRecognition:DemoProvenanceUnavailable', ...
     'The selected completed attempt has no recorded testing directory (%s).', directory);

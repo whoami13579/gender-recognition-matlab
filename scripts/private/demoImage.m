@@ -43,7 +43,9 @@ if options.ShowFigures
     processed = transformImages(pipelines(1).Preprocessor, {pixels}, "images");
     fig = figure('Name', char(context), 'NumberTitle', 'off');
     layout = tiledlayout(fig, 1, 2);
-    imshow(pixels, 'Parent', nexttile(layout));
+    ax = nexttile(layout);
+    imshow(pixels, 'Parent', ax);
+    title(ax, 'Original image');
     ax = nexttile(layout);
     imshow(processed{1}, 'Parent', ax);
     title(ax, 'Fitted preprocessing');

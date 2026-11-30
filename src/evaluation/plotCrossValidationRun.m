@@ -15,37 +15,10 @@ if strlength(context) > 0
     titlePrefix = context;
 end
 names = replace(upper(replace(results.Methods, "-", " + ")), "BAYES", "Bayes");
-colors = [0.00 0.35 0.64; 0.78 0.31 0.07; 0.05 0.48 0.37; 0.50 0.27 0.64];
-styles = ["-", "--", "-.", ":"];
-
 fig = figure('Visible', 'off', 'Color', 'white', 'Position', [100 100 720 580]);
 cleanup = onCleanup(@() close(fig));
 ax = axes('Parent', fig, 'FontSize', 11);
-hold(ax, 'on');
-plot(ax, [0 1], [0 1], '--', 'Color', [0.65 0.65 0.65], 'DisplayName', 'Random ranking');
-for k = 1:numel(names)
-    curve = results.MeanROC(k);
-    if curve.NumValidCurves > 0
-        label = sprintf('%s (mean AUC %.3f)', names(k), results.Summary.MeanAUC(k));
-        if isnan(results.Summary.MeanAUC(k))
-            label = sprintf('%s (%d valid folds)', names(k), curve.NumValidCurves);
-        end
-        plot(ax, curve.FPR, curve.TPR, 'Color', colors(k, :), 'LineStyle', styles(k), ...
-            'LineWidth', 2, 'DisplayName', label);
-    end
-end
-axis(ax, 'square');
-xlim(ax, [0 1]);
-ylim(ax, [0 1]);
-xlabel(ax, 'False-positive rate');
-ylabel(ax, 'True-positive rate');
-title(ax, titlePrefix + " mean ROC");
-if all([results.MeanROC.NumValidCurves] > 0) && all(arrayfun(@(curve) ...
-        isequal(curve.FPR, results.MeanROC(1).FPR) && isequal(curve.TPR, results.MeanROC(1).TPR), results.MeanROC))
-    subtitle(ax, 'All four mean curves coincide');
-end
-grid(ax, 'on');
-legend(ax, 'Location', 'southeast');
+plotCrossValidationMeanROC(results, ax, titlePrefix);
 saveCVFigure(fig, directory, 'mean-roc');
 clear cleanup
 

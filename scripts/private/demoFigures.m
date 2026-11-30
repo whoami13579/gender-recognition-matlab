@@ -1,6 +1,8 @@
-function directory = demoFigures(options)
-baseline = demoCV("baseline", options);
-nested = demoCV("nested", options);
+function directory = demoFigures(options, baseline, nested)
+if nargin == 1
+    baseline = demoCV("baseline", options);
+    nested = demoCV("nested", options);
+end
 hasBaseline = strlength(baseline.OutputDirectory) > 0;
 hasNested = strlength(nested.OutputDirectory) > 0;
 hasAttempt = strlength(options.IndependentAttempt) > 0;

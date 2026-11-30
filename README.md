@@ -4,9 +4,27 @@
 
 ## Live MATLAB demo · 現場展示
 
-From the repository root, open the demo menu with `setup; run_demo;`. Run `run_demo("quick", BaselineRun=baselineDir)` with the selected local baseline directory to reuse the saved cross-validation results and frozen models. The official independent test metrics are pending.
+Open MATLAB at the repository root and run:
 
-從儲存庫根目錄執行 `setup; run_demo;` 開啟選單。以本機基準實驗目錄設定 `baselineDir`，執行 `run_demo("quick", BaselineRun=baselineDir)` 重用已存交叉驗證與凍結模型。正式獨立測試指標待補。
+```matlab
+setup;
+run_demo;
+```
+
+For a first experiment, use **5 → 6 → 8 → 14**. For a presentation with compatible saved runs, go directly to **14**. Project Status reports training data, verified results and models, and independent testing availability. The menu discovers local artifacts and offers numbered choices when several match. Confirm new computations explicitly. Complete Demonstration works without the official holdout.
+
+在 MATLAB 切換到儲存庫根目錄後執行上述指令。首次建立實驗依序選 **5 → 6 → 8 → 14**。已有相容結果時，直接選 **14**。Project Status 顯示訓練資料、已驗證的實驗與模型，以及獨立測試狀態。多份相容產物可用編號選擇，新運算須明確確認。正式測試集缺少時仍可完整展示可用成果。
+
+| Stage / 階段 | Menu / 選單 |
+| --- | --- |
+| Data preparation / 資料準備 | **1** Dataset analysis · **2** Five-fold partition analysis |
+| Feature extraction / 特徵擷取 | **3** PCA · **4** Fisher LDA |
+| Cross-validation / 交叉驗證 | **5** Baseline CV · **6** Nested CV and search · **7** Inspect results |
+| Final models / 最終模型 | **8** Train · **9** Verify and inspect |
+| Testing and evaluation / 測試與評估 | **10** Select a local image · **11** Independent testing status · **12** Run or reuse independent testing |
+| Presentation / 展示 | **13** Display and export figures · **14** Complete Demonstration · **0** Exit |
+
+Options 1–4 are optional diagnostics. Option 10 opens a local file picker. Existing batch actions, including `quick`, remain available, and `nested` and `complete` can also run without the menu. 選項 1–4 是選用分析，選項 10 可開啟本機圖片選擇視窗。既有批次動作（含 `quick`）仍可使用，並新增 `nested` 和 `complete`。
 
 [Demo and presentation guide](docs/en/demo-and-oral-presentation.md) · [展示與報告操作指南](docs/zh-TW/demo-and-oral-presentation.md) · [Editable slide sources](docs/presentation/README.md)
 

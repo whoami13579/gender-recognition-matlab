@@ -1,15 +1,27 @@
-function verifyDemoArtifacts(baseline, nested, final)
+function verifyDemoArtifacts(baseline, nested, final, training, verbose)
 % Check related saved records before displaying a combined result.
+if nargin < 4
+    training = [];
+end
+if nargin < 5
+    verbose = true;
+end
 hasBaseline = strlength(baseline.OutputDirectory) > 0;
 hasNested = strlength(nested.OutputDirectory) > 0;
-if hasBaseline + hasNested + ~isempty(final) < 2
+if verbose && hasBaseline + hasNested + ~isempty(final) + ~isempty(training) < 2
     return
 end
 if hasBaseline
     baselineData = cvIdentity(baseline, "baseline CV");
+    if ~isempty(training)
+        compareIdentity(baselineData, training);
+    end
 end
 if hasNested
     nestedData = cvIdentity(nested, "nested CV");
+    if ~isempty(training)
+        compareIdentity(nestedData, training);
+    end
 end
 if hasBaseline && hasNested
     compareIdentity(baselineData, nestedData);
@@ -21,15 +33,30 @@ end
 if ~isempty(final)
     finalData = identity("final model bundle", final.OutputDirectory, final.TrainingDecodedSHA256, ...
         final.NumTrainingSamples, final.Synthetic);
+    if ~isempty(training)
+        compareIdentity(finalData, training);
+    end
     if hasBaseline
         compareIdentity(baselineData, finalData);
     end
     if hasNested
         compareIdentity(nestedData, finalData);
     end
-    verifySelection(final, nested, hasNested);
+    if isfield(final.Comparison, 'OuterAssignment')
+        for run = {baseline, nested}
+            if strlength(run{1}.OutputDirectory) > 0
+                assert(isequal(run{1}.Partition.SampleToFold(:), final.Comparison.OuterAssignment(:)), ...
+                    'genderRecognition:DemoArtifactMismatch', ...
+                    'The selected CV folds (%s) differ from the final bundle handoff (%s).', ...
+                    run{1}.OutputDirectory, final.OutputDirectory);
+            end
+        end
+    end
+    verifySelection(final, nested, hasNested, verbose);
 end
-fprintf('Training artifact compatibility verified using saved dataset identity and available fold assignments.\n');
+if verbose
+    fprintf('Training artifact compatibility verified using saved dataset identity and available fold assignments.\n');
+end
 end
 
 function data = cvIdentity(run, name)
@@ -64,10 +91,12 @@ assert(a.Synthetic == b.Synthetic && a.SampleCount == b.SampleCount && strcmpi(a
     a.Name, a.Path, b.Name, b.Path);
 end
 
-function verifySelection(final, nested, hasNested)
+function verifySelection(final, nested, hasNested, verbose)
 source = final.Selection;
 if any(source == ["documented-issue-11-handoff", "synthetic-fixture-with-documented-configurations"])
-    fprintf('Configuration selection uses documented settings. No recommendation file is linked in the bundle.\n');
+    if verbose
+        fprintf('Configuration selection uses documented settings. No recommendation file is linked in the bundle.\n');
+    end
     return
 end
 assert(source == "verified-issue-11-full-training-selection", ...
@@ -75,7 +104,9 @@ assert(source == "verified-issue-11-full-training-selection", ...
     'Compatibility could not be established. The final bundle has no recognized selection provenance (%s).', ...
     final.OutputDirectory);
 if ~hasNested
-    fprintf('Nested recommendation linkage could not be checked because no nested run was selected.\n');
+    if verbose
+        fprintf('Nested recommendation linkage could not be checked because no nested run was selected.\n');
+    end
     return
 end
 provenance = final.SelectionProvenance;
@@ -95,7 +126,13 @@ assert(string(nested.Metadata.FinalSelectionStatus) == "complete" && search.Reco
     'genderRecognition:DemoArtifactMismatch', ...
     'The nested CV recommendation (%s) does not match the verified handoff for the final bundle (%s).', ...
     nested.OutputDirectory, final.OutputDirectory);
-fprintf('The nested recommendation file matches the final model handoff.\n');
+assert(isequaln(jsondecode(fileread(recommendation)), final.Configurations), ...
+    'genderRecognition:DemoArtifactMismatch', ...
+    'The nested CV recommendation and frozen model settings differ (%s, %s).', ...
+    nested.OutputDirectory, final.OutputDirectory);
+if verbose
+    fprintf('The nested recommendation file matches the final model handoff.\n');
+end
 end
 
 function valid = isSHA256(value)

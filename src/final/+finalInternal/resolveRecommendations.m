@@ -11,6 +11,19 @@ empty = struct('SourceRevision', "", 'NumFolds', [], 'MeanAccuracy', [], 'StdAcc
 comparison = struct('Baseline', empty, 'Nested', empty);
 if options.Synthetic
     provenance.Source = "synthetic-fixture-with-documented-configurations";
+    for mode = ["Baseline", "Nested"]
+        path = options.(mode + "Run");
+        if strlength(path) > 0
+            run = checkedRun(finalInternal.resolvePath(path), lower(mode), fingerprint, true);
+            assert(isempty(outerAssignment) || isequal(outerAssignment(:), run.Partition.SampleToFold(:)), ...
+                'genderRecognition:IncompatibleCVRuns', 'Baseline and nested outer partitions differ.');
+            outerAssignment = run.Partition.SampleToFold;
+            comparison.(mode) = aggregateCV(run);
+        end
+    end
+    if ~isempty(outerAssignment)
+        comparison.OuterAssignment = outerAssignment;
+    end
     return
 end
 nestedPath = findRun(options.NestedRun, "nested", fingerprint, [], "");
@@ -45,6 +58,9 @@ if strlength(baselinePath) > 0
         'genderRecognition:IncompatibleCVRuns', 'Baseline and nested outer partitions differ.');
     outerAssignment = baseline.Partition.SampleToFold;
     comparison.Baseline = aggregateCV(baseline);
+end
+if ~isempty(outerAssignment)
+    comparison.OuterAssignment = outerAssignment;
 end
 end
 
@@ -81,13 +97,17 @@ for entry = reshape(entries, 1, [])
 end
 end
 
-function run = checkedRun(directory, mode, fingerprint)
+function run = checkedRun(directory, mode, fingerprint, synthetic)
+if nargin < 4
+    synthetic = false;
+end
 run = loadCrossValidationRun(directory);
 assert(string(run.Metadata.Dataset.DecodedSHA256) == fingerprint, ...
     'genderRecognition:TrainingFingerprintMismatch', 'Cross-validation and training decoded fingerprints differ.');
 assert(string(run.Config.Mode) == mode && run.Status == "complete" && ...
     isequal(run.Methods, ["pca-bayes", "lda-bayes", "pca-mlp", "lda-mlp"]) && ...
-    numel(run.Folds) == 5 && numel(run.Partition.SampleToFold) == 200 && ...
+    (~synthetic || isequal(run.Metadata.Dataset.MatchesExpectedProfile, false)) && numel(run.Folds) == 5 && ...
+    (synthetic || numel(run.Partition.SampleToFold) == 200) && ...
     isequal(sort(unique(run.Partition.SampleToFold(:))).', 1:5) && ...
     all(run.Partition.SubjectOverlapCounts == 0), ...
     'genderRecognition:InvalidRecommendation', 'Expected a complete Issue #11 experiment.');

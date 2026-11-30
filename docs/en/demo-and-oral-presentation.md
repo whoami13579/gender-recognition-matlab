@@ -23,62 +23,69 @@ Relative paths are anchored at the repository root. Absolute paths are supported
 
 | Option | Default and purpose |
 | --- | --- |
-| `TrainingPath` | `train`. Used for explicit training and to validate a training demonstration image's location. |
-| `TestingPath` | `test`. Consulted only by independent actions. |
+| `TrainingPath` | `train`. Used for training analyses, dataset fingerprint checks, and labeling local training examples. |
+| `TestingPath` | `test`. The menu checks the directory inventory. Independent evaluation validates image contents after model verification. |
 | `BaselineRun`, `NestedRun` | Select a completed directory with `experiment-metadata.json`. The local defaults are the corresponding `results/cross-validation` and demo-output subtrees. |
 | `FinalRun` | Select the verified run directory containing `model-manifest.json`. Searches `results/final-evaluation` and the equivalent demo-output subtree when omitted. |
 | `IndependentAttempt` | Select a saved attempt directory containing `test-metadata.json`. Without it, independent actions look for a completed attempt matching the frozen bundle and canonical `TestingPath` under the bundle or demo output. `figures` uses an explicitly selected attempt for independent figures. |
 | `CVMode` | `"both"`. Use `"baseline"` or `"nested"` to select one CV mode for `results`, `figures`, or `quick`. |
 | `OutputDirectory` | `results/demo`. Place new outputs in an ignored local directory. |
 
-If multiple compatible runs exist, copy the desired candidate from the diagnostic and set its selector explicitly. Select the reported Issue #11 baseline and nested runs at revision `91c6d5e`; their full paths also appear in the saved fit and experiment records. The other local baseline came from `66f82ff`. The official bundle was fitted at `984e14d`. Each loaded result prints its provenance and scope. Fixture runs use `Synthetic=true` with fixture-only artifacts.
+For the previously reported course presentation, choose the Issue #11 baseline and nested runs at revision `91c6d5e`. The other local baseline came from `66f82ff`. The official bundle was fitted at `984e14d`. Each loaded result prints its provenance and scope. Fixture runs use `Synthetic=true` with fixture-only artifacts.
 
 Before displaying artifacts together, the demo compares the saved training fingerprint of ordered filenames and decoded pixels, sample counts, and data scope. It also compares baseline and nested outer-fold assignments. If the final bundle records a verified nested recommendation, the demo checks the selected nested recommendation file's checksum and selection protocol. A bundle prepared from documented settings has no linked recommendation file. Source revisions and hyperparameters may differ between stages. If a comparison fails or provenance is missing, use the diagnostic to choose compatible artifacts. Inspect a single CV run with `run_demo("results", CVMode="baseline", BaselineRun=baselineDir)` or the equivalent nested command. Inspect a final bundle with `run_demo("models", FinalRun=finalDir)`.
 
-## Execute the demo
+## Run the interactive menu
 
-From a clean MATLAB session in the repository root:
-
-```matlab
-setup;
-run_demo("quick", BaselineRun="results/cross-validation/baseline/<chosen-run>");
-```
-
-The placeholders stand for actual local directories. On this prepared machine the reported baseline directory is `results/cross-validation/baseline/run-tp2b5627d2_ac6f_463a_845f_aad7bd4e2dad`. A unique nested run and unique final run may be discovered automatically. To pin every input for the classroom, fill the following structure with the directories selected in advance. Choose a training PNG locally without putting its name in a tracked file.
+From the repository root in the MATLAB Command Window:
 
 ```matlab
 setup;
-demoOptions = struct( ...
-    "TrainingPath", "train", "TestingPath", "test", ...
-    "BaselineRun", "results/cross-validation/baseline/<chosen-run>", ...
-    "NestedRun", "results/cross-validation/nested/<chosen-run>", ...
-    "FinalRun", "results/final-evaluation/<chosen-run>", ...
-    "OutputDirectory", "results/demo");
-[file, folder] = uigetfile("*.png", "Select a local training example", fullfile(pwd, "train"));
-if isequal(file, 0), error("Select a local image before the live demo."); end
-demoOptions.ImagePath = fullfile(folder, file);
-demoOptions.ImageKind = "training";
-a = namedargs2cell(demoOptions);
-run_demo("quick", a{:}, ShowFigures=true);
-run_demo("figures", a{:}, ShowFigures=true);
-run_demo("independent-status", a{:});
+run_demo;
 ```
 
-Choose the image before presenting. The picker above is only preparation. In batch, pass a known local `ImagePath` directly and leave `ShowFigures` at its default `false`. Images in `TrainingPath` are labeled as training examples automatically. Set `ImageKind="training"` to require that location. For an image elsewhere, use the default `ImageKind="local"`. `run_demo("menu", a{:})` opens the interactive menu with these inputs. With unique defaults, `setup; run_demo;` opens the menu directly. Options 2, 3 and 7 can perform new computation and are explicit actions.
-
-```powershell
-matlab -wait -batch "setup; run_demo('quick',BaselineRun='results/cross-validation/baseline/run-tp2b5627d2_ac6f_463a_845f_aad7bd4e2dad');"
-```
-
-| Action | What to show |
+| Stage | Numbered choices |
 | --- | --- |
-| `quick` | Saved baseline and nested CV, fitted model settings, parameter counts and fit measurements. Optional local image. No fit, search, or holdout access. |
-| `results` | CV-only comparison. Add `FoldDetails=true` for per-fold metrics. |
-| `models`, `image` | Verify and inspect the bundle, or apply all four pipelines to one image. `ShowFigures=true` can display the original and fitted preprocessing. |
-| `figures` | Rebuild mean ROC, accuracy/AUC and cost figures under a fresh local directory. `FoldROC=true` exports individual-fold curves. `ShowFigures=true` opens the ROC PNGs in MATLAB. Close them when done. |
-| `independent-status` | Show a saved completed evaluation or report readiness, missing data, or a selected failed attempt. Never fits or evaluates. |
-| `independent` | Reuse a completed evaluation for the configured testing path or an explicitly selected saved attempt. With no applicable saved evaluation and no conflicting completed attempt, evaluate the configured path using the frozen bundle. Inspect the returned status. |
-| `baseline`, `train` | Explicitly run fixed baseline CV or fit and verify final models. These actions write new runs. |
+| 1 — Data Preparation | **1** Analyze training dataset · **2** Analyze five-fold partitioning |
+| 2 — Feature Extraction | **3** Analyze PCA features · **4** Analyze Fisher LDA features |
+| 3 — Cross-Validation | **5** Run baseline five-fold cross-validation · **6** Run nested CV and hyperparameter search · **7** Inspect cross-validation results |
+| 4 — Final Models | **8** Train final models · **9** Verify and inspect saved models |
+| 5 — Testing and Evaluation | **10** Classify one local image · **11** Check independent testing status · **12** Run independent testing |
+| 6 — Presentation | **13** Display and export experimental figures · **14** Run complete demonstration |
+| Exit | **0** Exit |
+
+- **First experiment** — Choose **5 → 6 → 8 → 14**. Confirm the start of each new computation. Baseline and nested CV can run independently. Option 8 needs the training dataset and compatible baseline and nested runs with the saved training-only recommendations. Options 1–4 are optional analyses. Option 7 can inspect baseline, nested, or a compatible pair.
+- **Later presentations** — Choose **14**. Part A shows four-method CV comparisons and the mean ROC curves in the desktop. Part B gives the verified model settings, costs and provenance. Part C offers one local image and can be skipped or cancelled. Part D shows a saved independent evaluation or explains its status. This option only uses saved experimental evidence and optional single-image inference.
+- **Local image and figures** — Choose **10** to open the image picker. With no graphical picker, enter a path or press Enter to cancel. The desktop shows the original and preprocessed image. Option **13** exports PNG/PDF figures for the selected saved results under a new local directory.
+- **Independent testing** — Choose **11** to see the status or saved results for the verified models. Choose **12** to reuse a compatible completed evaluation or confirm a new one when the official holdout becomes available. With the holdout unavailable, CV and model demonstration still work, and unavailable independent metrics remain pending.
+
+### Project Status and local artifact discovery
+
+The status panel refreshes after each operation. The training count is based on validated local data. Independent dataset availability is an inventory check and is marked **not verified** until evaluation. The menu verifies saved results and model checksums and caches validation for unchanged files during the session. Missing, incomplete, invalid or incompatible runs are reported and excluded from automatic selection.
+
+Enter an action to use a unique compatible candidate. When several match, choose by number using the directory, source revision and date. A new successful run or chosen saved run becomes the active selection. Changes upstream trigger compatibility checks and can clear downstream selections. The files remain available on disk. For a deliberate change, use option 7 to select a different saved CV run. Matching uses the decoded training fingerprint when the dataset is present, saved scope and counts, outer-fold assignments and the frozen model handoff, including the recommendation checksum when linked. Different source revisions may be compatible. For older model bundles, the menu checks the saved provenance available in that bundle.
+
+### Batch and custom paths
+
+The named paths above still work. For example, use `run_demo("menu", TrainingPath=trainingDir, TestingPath=holdoutDir, OutputDirectory=localOutput)` for a configured session. Use `DiscoverDefaultRuns=false` with a separate ignored output directory for an isolated experiment. Explicit artifact selectors stay pinned. Legacy batch actions require a named selector when discovery is ambiguous.
+
+```matlab
+setup;
+run_demo("complete", BaselineRun=baselineDir, NestedRun=nestedDir, FinalRun=finalDir);
+run_demo("image", FinalRun=finalDir, ImagePath=localImage);
+```
+
+| Action | Behavior |
+| --- | --- |
+| `complete` | Saved CV, final models and independent results or status. Pass `ImagePath` for optional inference. |
+| `quick` | Original saved CV and models overview, with optional `ImagePath`. Independent reporting is separate. |
+| `results` | Saved CV inspection. Use `CVMode="baseline"` or `"nested"` for one mode and `FoldDetails=true` for per-fold metrics. |
+| `models`, `image` | Verify and inspect the bundle or classify a specified local image. `ImageKind="training"` requires the image to be inside `TrainingPath`. |
+| `figures` | Export plots from saved evidence. `FoldROC=true` adds individual-fold curves. |
+| `independent-status`, `independent` | Load a saved attempt or check status. The `independent` action can also start a new evaluation. |
+| `baseline`, `nested`, `train` | Directly run a new CV experiment or final fit using the configured paths. |
+
+For `matlab -batch`, pass the desired action and named paths and leave `ShowFigures=false`. For interactive graphical viewing in MATLAB use `ShowFigures=true`; the desktop menu enables figures by default.
 
 The CV tables show accuracy, AUC and sample SD across folds, reduced dimensions, classifier/projection/normalization/combined counts, and classifier/full-pipeline training and inference. The mean ROC figures retain all measured coordinates and the random-ranking diagonal. The four curves overlap on the saved course runs. Fold SD describes fold-to-fold variation. Baseline, nested outer fits and final full-training settings may differ. In particular, final PCA + MLP uses 20 components and the selected nested outer settings used 10.
 
@@ -88,14 +95,16 @@ The image view describes original and processed dimensions, feature counts, all 
 
 ## Independent testing and fallback
 
-With automatic selection, equivalent canonical paths match, including case-insensitive matching on Windows. If several completed attempts match the same bundle and path, set `IndependentAttempt` explicitly. If completed attempts exist for the bundle at other paths and none match, both independent actions stop with `DemoTestingPathMismatch`. A path match identifies the stored location. It does not prove that the dataset contents at that location are unchanged. The demo does not scan image contents to select a saved result.
+The menu lists compatible attempts by number when selection is needed. It checks the frozen bundle and canonical testing path, including case-insensitive matching on Windows. When the configured holdout is absent, a saved evaluation for the bundle can still be viewed with its recorded path. A path match identifies the stored location. Choose a new evaluation through option 12 to validate a newly supplied dataset.
 
-For explicit saved-result viewing, use `run_demo("independent-status", a{:}, IndependentAttempt=attempt, ShowFigures=true)`. This validates the frozen bundle association and works offline even if the original testing directory is absent. The display identifies a saved or new result, its actual evaluated directory, the local attempt, the frozen model revision, evaluation time, sample count, and official or synthetic scope. Completed results include accuracy, AUC, ROC, confusion matrices, and both in-memory inference timings. To export independent plots, use `run_demo("figures", a{:}, IndependentAttempt=attempt)`.
+For batch actions `independent-status` and `independent`, set `IndependentAttempt` when several completed attempts match. If there are completed attempts at other paths and none match the configured path, these batch actions report `DemoTestingPathMismatch`.
+
+For explicit saved-result viewing, use `run_demo("independent-status", FinalRun=finalDir, IndependentAttempt=attempt, ShowFigures=true)`. This validates the frozen bundle association and works offline even if the original testing directory is absent. The display identifies a saved or new result, its actual evaluated directory, the local attempt, the frozen model revision, evaluation time, sample count, and official or synthetic scope. Completed results include accuracy, AUC, ROC, confusion matrices, and both in-memory inference timings. Use menu option 13 to export independent plots.
 
 If the official holdout is supplied and there are no prior completed attempts for the bundle, run:
 
 ```matlab
-r = run_demo("independent", a{:});
+r = run_demo("independent", FinalRun=finalDir, TestingPath=holdoutDir);
 disp(r.Independent.Status);
 ```
 
@@ -119,7 +128,7 @@ run_demo("models", FinalRun=r.OutputDirectory);
 
 Use the actual saved directories for `baselineDir` and `nestedDir`. The final trainer can reconstruct the documented frozen settings when recommendation evidence is absent. See the project workflow for the recorded provenance and its integrity implications. [Final training and testing](final-training-and-testing.md)
 
-If figures are slow or MATLAB cannot display windows, use `ShowFigures=false` and open the already exported local PNG/PDF. Regenerate them with `run_demo("figures", a{:}, FoldROC=true)` before class. Use the PDF deck plus saved figures if slide rendering fails. If a chosen artifact fails validation, restore the complete original run rather than combining files from different runs. If `setup` is missing, change to the checked-out root. If ambiguity is reported, set the named selector. Close demo figures before switching back to the slides.
+If figures are slow or MATLAB cannot display windows, use `ShowFigures=false` and open the exported local PNG/PDF. Use option 13 or the `figures` action to regenerate them before class. Use the PDF deck and saved figures if slide rendering fails. If a chosen artifact fails validation, restore the original complete run. If MATLAB cannot find `setup`, change to the checked-out root. Close demo figures before switching back to the slides.
 
 ## Materials
 

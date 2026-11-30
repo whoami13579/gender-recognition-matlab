@@ -319,6 +319,242 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             testCase.verifyTrue(isfile(fullfile(folder, "baseline-vs-nested.pdf")));
             testCase.verifyFalse(isfolder(fullfile(folder, "independent")));
         end
+
+        function numberedMenuRunsFreshWorkflowAndReusesItsSelections(testCase)
+            config = testCase.menuOptions("fresh-menu");
+            config.TestingPath = fullfile(testCase.Work, "no-official-test");
+            [~, ~, ~, overrides] = cvFixture();
+            overrides = nestedConfig(overrides);
+            config.SyntheticCVOverrides = overrides;
+            [log, menu] = scriptedMenu(config, ["wrong", "16", "5", "0", "14", ...
+                "1", "2", "3", "4", "5", "1", "6", "1", "8", "1", "14", "0", "0"]);
+            for expected = ["Enter a number from 0 to 14", "Cancelled", "Returning to the main menu", ...
+                    "No compatible saved", "Part A", "Part D", "dataset unavailable", ...
+                    "1. Analyze training dataset", "2. Analyze five-fold partitioning", ...
+                    "3. Analyze PCA features", "4. Analyze Fisher LDA features", ...
+                    "5. Run baseline five-fold cross-validation", "6. Run nested CV and hyperparameter search", ...
+                    "7. Inspect cross-validation results", "8. Train final models", ...
+                    "9. Verify and inspect saved models", "10. Classify one local image", ...
+                    "11. Check independent testing status", "12. Run independent testing", ...
+                    "13. Display and export experimental figures", "14. Run complete demonstration", "0. Exit"]
+                testCase.verifyTrue(contains(log, expected), expected);
+            end
+            testCase.verifyFalse(contains(log, "InvalidFoldNumber"));
+            testCase.assertTrue(isfield(menu.LastResult, 'Independent'), log);
+            testCase.verifyEqual(menu.LastResult.Independent.Status, "unavailable");
+            testCase.verifyEmpty(menu.LastResult.Independent.Records);
+            for mode = ["Baseline", "Nested"]
+                selected = menu.(mode + "Run");
+                testCase.verifyTrue(startsWith(selected, fullfile(config.OutputDirectory, ...
+                    "cross-validation", lower(mode))));
+                run = loadCrossValidationRun(selected);
+                testCase.verifyEqual(string(run.Config.TrainingPath), testCase.Training);
+                testCase.verifyEqual(string(run.Config.Mode), lower(mode));
+            end
+            testCase.verifyTrue(startsWith(menu.FinalRun, fullfile(config.OutputDirectory, "final-evaluation")));
+            testCase.verifyEqual(menu.LastResult.Final.Comparison.OuterAssignment, ...
+                loadCrossValidationRun(menu.BaselineRun).Partition.SampleToFold);
+            before = testCase.fileList();
+            [log, reopened] = scriptedMenu(config, ["5", "1", "6", "1", "8", "1", "14", "0", "0"]);
+            testCase.verifyEqual(reopened.FinalRun, menu.FinalRun);
+            testCase.verifyEqual(reopened.BaselineRun, menu.BaselineRun);
+            testCase.verifyEqual(reopened.NestedRun, menu.NestedRun);
+            testCase.verifyEqual(count(log, "A compatible saved result is available"), 3);
+            testCase.verifyEqual(testCase.fileList(), before);
+        end
+
+        function menuDiagnosticsAndSingleImageReturnUsefulResults(testCase)
+            config = testCase.menuOptions("diagnostics");
+            config.FinalRun = testCase.Final;
+            config.ImagePicker = @(~, ~) testCase.Image;
+            for choice = 1:4
+                [log, result] = scriptedMenu(config, [string(choice), "0"]);
+                fields = ["Dataset", "Partition", "PCA", "LDA"];
+                testCase.verifyTrue(isfield(result.LastResult, fields(choice)), log);
+            end
+            [log, result] = scriptedMenu(config, ["9", "10", "11", "0"]);
+            testCase.verifyTrue(contains(log, "verified"));
+            testCase.verifyTrue(contains(log, "Bayes log-posterior odds"));
+            testCase.verifyTrue(contains(log, "MLP logit"));
+            testCase.verifyTrue(contains(log, "Training example"));
+            testCase.verifyEqual(result.LastResult.Independent.Status, "ready");
+            config.ImagePicker = @(~, ~) "";
+            [log, result] = scriptedMenu(config, ["10", "0"]);
+            testCase.verifyTrue(contains(log, "Cancelled"));
+            testCase.verifyEmpty(fieldnames(result.LastResult));
+            config.TrainingPath = fullfile(testCase.Work, "missing-training");
+            [log, result] = scriptedMenu(config, ["1", "9", "0"]);
+            testCase.verifyTrue(contains(log, "Check TrainingPath"));
+            testCase.verifyEqual(result.LastResult.Final.OutputDirectory, testCase.Final);
+        end
+
+        function selectsNumberedCandidateAndIgnoresBadArtifacts(testCase)
+            config = testCase.menuOptions("multiple-runs");
+            parent = fullfile(config.OutputDirectory, "cross-validation", "baseline");
+            copyRun(testCase.Baseline, fullfile(parent, "run-a"));
+            copyRun(testCase.Baseline, fullfile(parent, "run-b"));
+            mkdir(fullfile(parent, "run-c.incomplete"));
+            corrupt = fullfile(parent, "run-d");
+            copyRun(testCase.Baseline, corrupt);
+            writelines("invalid", fullfile(corrupt, "evaluation-results.json"));
+            other = fullfile(parent, "run-e");
+            copyRun(testCase.Baseline, other);
+            path = fullfile(other, "experiment-metadata.json");
+            metadata = jsondecode(fileread(path));
+            metadata.Dataset.DecodedSHA256 = repmat('b', 1, 64);
+            writelines(jsonencode(metadata), path);
+            [log, result] = scriptedMenu(config, ["7", "1", "0", "7", "1", "3", "2", "0"]);
+            testCase.verifyTrue(contains(log, "Selection Required"));
+            testCase.verifyTrue(contains(log, "source commit"));
+            testCase.verifyTrue(contains(log, "Enter a number from 0 to 2"));
+            testCase.verifyEqual(result.BaselineRun, fullfile(parent, "run-b"));
+            config.BaselineRun = corrupt;
+            [log, result] = scriptedMenu(config, ["7", "1", "0"]);
+            testCase.verifyTrue(contains(log, "Invalid"));
+            testCase.verifyEqual(result.BaselineRun, corrupt);
+            config.BaselineRun = other;
+            [log, ~] = scriptedMenu(config, ["7", "1", "0"]);
+            testCase.verifyTrue(contains(log, "Incompatible"));
+            config.BaselineRun = fullfile(parent, "run-c.incomplete");
+            [log, ~] = scriptedMenu(config, ["7", "1", "0"]);
+            testCase.verifyTrue(contains(log, "Incomplete"));
+        end
+
+        function changingFoldsInvalidatesDownstreamSelections(testCase)
+            config = testCase.menuOptions("invalidation");
+            config.BaselineRun = testCase.Baseline;
+            original = fullfile(config.OutputDirectory, "cross-validation", "nested", "run-a");
+            copyRun(testCase.Nested, original);
+            bundle = run_final_training(testCase.Training, Synthetic=true, ...
+                BaselineRun=testCase.Baseline, NestedRun=original, ...
+                OutputDirectory=fullfile(config.OutputDirectory, "final-evaluation"), ...
+                Benchmark=struct('WarmupRuns', 0, 'NumRepeats', 1));
+            [~, ~, ~, cv] = cvFixture();
+            cv = nestedConfig(cv);
+            cv.Partition.RandomSeed = 91;
+            cv.ExportResults = true;
+            cv.OutputDirectory = fullfile(testCase.Work, "temp-folds");
+            different = run_cross_validation(testCase.Training, cv);
+            changed = fullfile(fileparts(original), "run-b");
+            copyRun(different.OutputDirectory, changed);
+            config.TestingPath = fullfile(testCase.Work, "absent");
+            [log, ready] = scriptedMenu(config, ["14", "0", "0"]);
+            testCase.verifyFalse(contains(log, "Select an artifact"));
+            testCase.verifyEqual(ready.NestedRun, original);
+            testCase.verifyEqual(ready.FinalRun, bundle.OutputDirectory);
+            [log, result] = scriptedMenu(config, ["9", "7", "2", "2", "14", "0"]);
+            testCase.verifyTrue(contains(log, "Cleared incompatible final models"));
+            testCase.verifyTrue(contains(log, "No compatible saved"));
+            testCase.verifyEqual(result.NestedRun, changed);
+            testCase.verifyEqual(result.FinalRun, "");
+            testCase.verifyEqual(result.BaselineRun, testCase.Baseline);
+            testCase.verifyTrue(isfolder(bundle.OutputDirectory));
+        end
+
+        function completesWithSavedIndependentResultsAndNeverFits(testCase)
+            config = testCase.menuOptions("saved-presentation");
+            config.BaselineRun = testCase.Baseline;
+            config.NestedRun = testCase.Nested;
+            config.FinalRun = testCase.Final;
+            config.ImagePicker = @(~, ~) "";
+            [log, tested] = scriptedMenu(config, ["12", "1", "11", "0"]);
+            testCase.assertTrue(isfield(tested.LastResult, 'Independent'), log);
+            testCase.verifyEqual(tested.LastResult.Independent.Status, "complete");
+            testCase.verifyEqual(tested.LastResult.Independent.Source, "saved");
+            testCase.verifyTrue(startsWith(tested.IndependentAttempt, fullfile(config.OutputDirectory, "independent-test")));
+            before = testCase.fileList();
+            profile clear
+            profile on
+            stopProfiler = onCleanup(@() profile('off'));
+            [log, demo] = scriptedMenu(config, ["14", "1", "0"]);
+            info = profile('info');
+            clear stopProfiler
+            result = demo.LastResult;
+            testCase.verifyTrue(contains(log, "Image selection cancelled"));
+            testCase.verifyFalse(isfield(result, 'Prediction'));
+            testCase.verifyTrue(contains(log, "training-side cross-validation"));
+            testCase.verifyTrue(contains(log, "Synthetic independent testing"));
+            testCase.verifyEqual([result.Baseline.Records.EvaluationStage], repmat("cross-validation", 1, 20));
+            testCase.verifyEqual([result.Independent.Records.EvaluationStage], repmat("synthetic", 1, 4));
+            testCase.verifyEqual(result.Independent.OutputDirectory, tested.IndependentAttempt);
+            for entry = ["run_cross_validation", "run_final_training", "run_independent_testing", ...
+                    "crossValidatePipelines", "selectPipelineConfig", "fitPipeline", "benchmarkPipelineFit"]
+                testCase.verifyFalse(any(contains(string({info.FunctionTable.FunctionName}), entry)), entry);
+            end
+            testCase.verifyEqual(testCase.fileList(), before);
+            args = namedargs2cell(config);
+            completed = run_demo("complete", args{:}, ImagePath=testCase.Image);
+            testCase.verifySize(completed.Prediction.Summary, [4 8]);
+            [log, figures] = scriptedMenu(config, ["13", "1", "0"]);
+            testCase.assertTrue(isfield(figures.LastResult, 'FigureDirectory'), log);
+            testCase.verifyTrue(isfile(fullfile(figures.LastResult.FigureDirectory, "baseline", "mean-roc.png")));
+        end
+
+        function frozenRecommendationMustMatchTheModelConfigurations(testCase)
+            config = testCase.options();
+            config.NestedRun = fullfile(testCase.Work, "recommendation-nested");
+            config.FinalRun = fullfile(testCase.Work, "recommendation-models");
+            copyRun(testCase.Nested, config.NestedRun);
+            copyRun(testCase.Final, config.FinalRun);
+            cvPath = fullfile(config.NestedRun, "experiment-config.json");
+            cv = jsondecode(fileread(cvPath));
+            cv.Search.RecommendFinal = true;
+            cv.Search.NumFolds = 4;
+            writelines(jsonencode(cv), cvPath);
+            metadataPath = fullfile(config.NestedRun, "experiment-metadata.json");
+            metadata = jsondecode(fileread(metadataPath));
+            metadata.FinalSelectionStatus = "complete";
+            writelines(jsonencode(metadata), metadataPath);
+            frozenPath = fullfile(config.FinalRun, "frozen-configurations.json");
+            frozen = jsondecode(fileread(frozenPath));
+            recommendation = fullfile(config.NestedRun, "configuration-recommendations.json");
+            writelines(jsonencode(frozen.Configurations), recommendation);
+            frozen.SelectionProvenance.Source = "verified-issue-11-full-training-selection";
+            linkRecommendation(config.FinalRun, frozen, recommendation);
+            args = namedargs2cell(config);
+            good = run_demo("quick", args{:});
+            testCase.verifyEqual(good.Final.OutputDirectory, config.FinalRun);
+
+            different = frozen.Configurations;
+            different(1).Configuration.PCA.NumComponents = 11;
+            writelines(jsonencode(different), recommendation);
+            testCase.verifyError(@() run_demo("quick", args{:}), 'genderRecognition:DemoArtifactMismatch');
+            linkRecommendation(config.FinalRun, frozen, recommendation);
+            testCase.verifyError(@() run_demo("quick", args{:}), 'genderRecognition:DemoArtifactMismatch');
+        end
+
+        function availabilityAvoidsTestDecodingAndFailurePreservesSavedAttempt(testCase)
+            config = testCase.menuOptions("protect-attempt");
+            config.FinalRun = testCase.Final;
+            config.TestingPath = fullfile(testCase.Work, "replace-test-contents");
+            copyRun(testCase.Testing, config.TestingPath);
+            args = namedargs2cell(config);
+            original = run_demo("independent", args{:});
+            testCase.assertEqual(original.Independent.Status, "complete");
+            path = original.Independent.OutputDirectory;
+            images = dir(fullfile(config.TestingPath, "*.png"));
+            writelines("Unreadable test PNG", fullfile(images(1).folder, images(1).name));
+            [log, result] = scriptedMenu(config, ["11", "12", "2", "0"]);
+            testCase.verifyTrue(contains(log, "files, not verified"));
+            testCase.verifyTrue(contains(log, "Loaded saved independent evaluation"));
+            testCase.verifyTrue(contains(log, "Independent testing incomplete"));
+            testCase.verifyTrue(contains(log, "Returning to the main menu"));
+            testCase.verifyEqual(result.IndependentAttempt, path);
+            testCase.verifyEqual(result.LastResult.Independent.Status, "complete");
+        end
+
+        function nonInteractiveCVActionsAcceptTrainingPathAndOutputDirectory(testCase)
+            config = testCase.menuOptions("batch-cv");
+            [~, ~, ~, cv] = cvFixture();
+            args = namedargs2cell(config);
+            for mode = ["Baseline", "Nested"]
+                result = run_demo(lower(mode), args{:}, SyntheticCVOverrides=nestedConfig(cv));
+                run = result.(mode);
+                testCase.verifyEqual(run.Config.Mode, lower(mode));
+                testCase.verifyEqual(run.Config.TrainingPath, testCase.Training);
+                testCase.verifyTrue(startsWith(run.OutputDirectory, config.OutputDirectory));
+            end
+        end
     end
 
     methods (Access = private)
@@ -332,7 +568,44 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             entries = dir(fullfile(testCase.Work, '**', '*'));
             names = sort(string(fullfile({entries.folder}, {entries.name})));
         end
+
+        function config = menuOptions(testCase, output)
+            config = struct('TrainingPath', testCase.Training, 'TestingPath', testCase.Testing, ...
+                'OutputDirectory', fullfile(testCase.Work, output), 'Synthetic', true, ...
+                'DiscoverDefaultRuns', false, 'ShowFigures', false);
+        end
     end
+end
+
+function [output, result] = scriptedMenu(config, choices)
+index = 0;
+args = namedargs2cell(config);
+output = evalc('result = run_demo("menu", args{:}, MenuInput=@readNext);');
+
+    function value = readNext(prompt)
+        index = index + 1;
+        assert(index <= numel(choices), 'Test input exhausted at "%s".', prompt);
+        value = choices(index);
+    end
+end
+
+function copyRun(source, destination)
+parent = fileparts(destination);
+if ~isfolder(parent)
+    mkdir(parent);
+end
+copyfile(source, destination);
+end
+
+function linkRecommendation(directory, frozen, recommendation)
+frozenPath = fullfile(directory, "frozen-configurations.json");
+manifestPath = fullfile(directory, "model-manifest.json");
+manifest = jsondecode(fileread(manifestPath));
+frozen.SelectionProvenance.RecommendationFileSHA256 = finalInternal.checksum(recommendation, true);
+writelines(jsonencode(frozen), frozenPath);
+manifest.FrozenFileSHA256 = finalInternal.checksum(frozenPath, true);
+manifest.SelectionProvenance = frozen.SelectionProvenance;
+writelines(jsonencode(manifest), manifestPath);
 end
 
 function config = nestedConfig(config)

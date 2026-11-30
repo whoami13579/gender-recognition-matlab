@@ -12,7 +12,7 @@ pipelines = bundle.Pipelines;
 end
 
 function bundle = loadCompatible(directory, synthetic)
-[pipelines, manifest, frozen, training] = loadFinalModels(directory);
+[pipelines, manifest, frozen, training, ~, comparison] = finalInternal.readBundle(directory);
 assert(frozen.Synthetic == synthetic, 'genderRecognition:DemoDataScope', ...
     'The final model bundle differs from the selected demonstration scope (%s).', directory);
 rows = [training.Results.Parameters].';
@@ -32,7 +32,8 @@ info = struct('Context', "Course final full-training models", 'Synthetic', froze
     'NumTrainingSamples', frozen.TrainingSamples, 'Summary', summary, ...
     'TrainingIntegrityDefect', training.MaterialIntegrityDefect, ...
     'Benchmark', training.Benchmark, 'Selection', selection, ...
-    'SelectionProvenance', frozen.SelectionProvenance, 'TrainingDecodedSHA256', frozen.TrainingDecodedSHA256);
+    'SelectionProvenance', frozen.SelectionProvenance, 'TrainingDecodedSHA256', frozen.TrainingDecodedSHA256, ...
+    'Comparison', comparison, 'TrainingPath', string(training.TrainingPath), 'Configurations', frozen.Configurations);
 if synthetic
     info.Context = "Synthetic fixture final models";
 end
