@@ -32,6 +32,8 @@ if action == "menu"
 elseif action == "complete"
     demo = demoMenu(options, @execute, "complete");
 else
+    [options.TrainingPath, options.TestingPath] = ...
+        finalInternal.resolveTrainingPath(options.TrainingPath, options.TestingPath);
     demo = execute(action, options);
 end
 end

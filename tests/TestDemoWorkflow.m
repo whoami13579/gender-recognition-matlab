@@ -555,6 +555,159 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
                 testCase.verifyTrue(startsWith(run.OutputDirectory, config.OutputDirectory));
             end
         end
+
+        function rejectsSharedDatasetBeforeAnyMenuOrBatchDecode(testCase)
+            config = testCase.menuOptions("invalid-shared-dataset");
+            shared = fullfile(testCase.Work, "corrupt-holdout");
+            mkdir(shared);
+            writelines("Invalid PNG", fullfile(shared, "man_1_1.png"));
+            writelines("Invalid PNG", fullfile(shared, "woman_1_1.png"));
+            testCase.assertError(@() loadDataset(shared), 'genderRecognition:UnreadableImage');
+            config.TrainingPath = shared;
+            config.TestingPath = shared;
+            config.ImagePath = fullfile(shared, "man_1_1.png");
+            args = namedargs2cell(config);
+
+            profile clear
+            profile on
+            stopProfiler = onCleanup(@() profile('off'));
+            [log, menu] = scriptedMenu(config, string([1:14, 0]));
+            for action = ["quick", "results", "baseline", "nested", "train", "models", ...
+                    "image", "independent-status", "independent", "figures", "complete"]
+                testCase.verifyError(@() run_demo(action, args{:}), 'genderRecognition:DemoDatasetOverlap', action);
+            end
+            info = profile('info');
+            clear stopProfiler
+
+            testCase.verifyTrue(contains(log, "Dataset configuration      : Invalid"));
+            testCase.verifyTrue(contains(log, "Set TrainingPath and TestingPath to separate directories."));
+            testCase.verifyEqual(count(log, "Returning to the main menu."), 14);
+            testCase.verifyEmpty(fieldnames(menu.LastResult));
+            testCase.verifyFalse(isfolder(config.OutputDirectory));
+            testCase.verifyFalse(any(contains(string({info.FunctionTable.FunctionName}), ["loadDataset", "imread"])));
+        end
+
+        function rejectsRelativeAndAbsolutePathsToSameDirectory(testCase)
+            root = java.io.File(finalInternal.root()).toPath();
+            target = java.io.File(char(testCase.Testing)).toPath();
+            testCase.assumeTrue(root.getRoot().equals(target.getRoot()), ...
+                'Relative paths require the repository and fixture to be on the same volume.');
+            relative = string(root.relativize(target).toString());
+            testCase.verifyError(@() run_demo("complete", TrainingPath=relative, ...
+                TestingPath=testCase.Testing, Synthetic=true), 'genderRecognition:DemoDatasetOverlap');
+        end
+
+        function rejectsRedundantPathsToSameDirectory(testCase)
+            withSuffix = fullfile(testCase.Testing, "..", ".", "holdout") + filesep + filesep;
+            training = testCase.Testing;
+            if ispc
+                training = upper(training);
+            end
+            testCase.verifyError(@() run_demo("baseline", TrainingPath=training, ...
+                TestingPath=withSuffix, Synthetic=true), 'genderRecognition:DemoDatasetOverlap');
+        end
+
+        function rejectsLexicalTestComponentBeforeNormalizing(testCase)
+            reserved = fullfile(testCase.Work, "TeSt");
+            mkdir(reserved);
+            training = fullfile(reserved, "..", "training");
+            testCase.verifyError(@() run_demo("baseline", TrainingPath=training, ...
+                TestingPath=testCase.Testing, Synthetic=true), 'genderRecognition:IndependentTestPath');
+        end
+
+        function checksLinkedDirectoryIdentityAndBothReservedNames(testCase)
+            alias = fullfile(testCase.Work, "training-alias");
+            makeDirectoryLink(testCase, alias, testCase.Training);
+            testCase.verifyError(@() run_demo("train", TrainingPath=testCase.Training, ...
+                TestingPath=alias, Synthetic=true), 'genderRecognition:DemoDatasetOverlap');
+
+            % A reserved link can point at a non-reserved directory, and vice versa.
+            parent = fullfile(testCase.Work, "reserved-link");
+            mkdir(parent);
+            lexicalTest = fullfile(parent, "test");
+            makeDirectoryLink(testCase, lexicalTest, testCase.Training);
+            parent = fullfile(testCase.Work, "reserved-target");
+            canonicalTest = fullfile(parent, "test");
+            mkdir(canonicalTest);
+            canonicalAlias = fullfile(testCase.Work, "custom-dataset-alias");
+            makeDirectoryLink(testCase, canonicalAlias, canonicalTest);
+
+            config = testCase.menuOptions("reserved-linked-paths");
+            for training = [lexicalTest, canonicalAlias]
+                config.TrainingPath = training;
+                [log, menu] = scriptedMenu(config, ["1", "0"]);
+                testCase.verifyTrue(contains(log, "genderRecognition:IndependentTestPath"));
+                testCase.verifyEmpty(fieldnames(menu.LastResult));
+                testCase.verifyError(@() run_cross_validation(training), 'genderRecognition:IndependentTestPath');
+                testCase.verifyError(@() run_final_training(training, Synthetic=true), ...
+                    'genderRecognition:IndependentTestPath');
+            end
+            testCase.verifyEqual(finalInternal.resolvePath(lexicalTest), finalInternal.resolvePath(testCase.Training));
+            testCase.verifyEqual(finalInternal.resolvePath(canonicalAlias), finalInternal.resolvePath(canonicalTest));
+        end
+
+        function rechecksDatasetPathsAfterWaitingForMenuChoice(testCase)
+            config = testCase.menuOptions("changing-dataset-link");
+            config.TestingPath = fullfile(testCase.Work, "late-holdout-link");
+            args = namedargs2cell(config);
+            nextChoice = "1";
+            operation = @() run_demo("menu", args{:}, MenuInput=@readChoice); %#ok<NASGU> Used by evalc.
+            [log, menu] = evalc('operation()');
+            testCase.verifyTrue(contains(log, "Independent Test Dataset   : Unavailable"));
+            testCase.verifyTrue(contains(log, "genderRecognition:DemoDatasetOverlap"));
+            testCase.verifyEmpty(fieldnames(menu.LastResult));
+
+            function value = readChoice(~)
+                value = nextChoice;
+                if value == "1"
+                    makeDirectoryLink(testCase, config.TestingPath, config.TrainingPath);
+                    nextChoice = "0";
+                end
+            end
+        end
+
+        function distinctAndMissingHoldoutsAllowTrainingAnalysis(testCase)
+            config = testCase.menuOptions("distinct-datasets");
+            for testing = [testCase.Testing, fullfile(testCase.Work, "missing-holdout")]
+                config.TestingPath = testing;
+                [log, menu] = scriptedMenu(config, ["1", "0"]);
+                testCase.assertTrue(isfield(menu.LastResult, 'Dataset'), log);
+                testCase.verifyGreaterThan(menu.LastResult.Dataset.NumImages, 0);
+                status = "Unavailable";
+                if isfolder(testing)
+                    status = "Available (6 files, not verified)";
+                end
+                testCase.verifyTrue(contains(log, "Independent Test Dataset   : " + status));
+            end
+        end
+
+        function completesFromSavedArtifactsWithBothDatasetDirectoriesMissing(testCase)
+            config = testCase.options();
+            config.TrainingPath = fullfile(testCase.Work, "offline-training");
+            config.TestingPath = fullfile(testCase.Work, "offline-testing");
+            config.OutputDirectory = fullfile(testCase.Work, "offline-demo");
+            config.DiscoverDefaultRuns = false;
+            config.ShowFigures = false;
+            before = testCase.fileList();
+            profile clear
+            profile on
+            stopProfiler = onCleanup(@() profile('off'));
+            [log, menu] = scriptedMenu(config, ["14", "0", "0"]);
+            info = profile('info');
+            clear stopProfiler
+
+            testCase.verifyTrue(contains(log, "Training Dataset           : Missing"));
+            testCase.verifyTrue(contains(log, "Independent Test Dataset   : Unavailable"));
+            testCase.verifyTrue(contains(log, "Complete Demonstration     : Ready"));
+            testCase.verifyEqual(menu.LastResult.Baseline.OutputDirectory, testCase.Baseline);
+            testCase.verifyEqual(menu.LastResult.Nested.OutputDirectory, testCase.Nested);
+            testCase.verifyEqual(menu.LastResult.Final.OutputDirectory, testCase.Final);
+            testCase.verifyEqual(menu.LastResult.Independent.Status, "unavailable");
+            names = string({info.FunctionTable.FunctionName});
+            testCase.verifyFalse(any(contains(names, ["imread", "fitPipeline", ...
+                "run_cross_validation", "run_final_training", "run_independent_testing"])));
+            testCase.verifyEqual(testCase.fileList(), before);
+        end
     end
 
     methods (Access = private)
@@ -620,6 +773,18 @@ function changePixel(path)
 pixels = imread(path);
 pixels(1) = bitxor(pixels(1), uint8(1));
 imwrite(pixels, path);
+end
+
+function makeDirectoryLink(testCase, link, target)
+testCase.assertFalse(isfolder(link) || isfile(link), "Link fixture already exists: " + link);
+if ispc
+    [status, output] = system(sprintf('mklink /J "%s" "%s"', link, target));
+    testCase.assumeEqual(status, 0, "Directory junction unavailable: " + string(output));
+else
+    [status, output] = system(sprintf('ln -s "%s" "%s"', target, link));
+    testCase.assumeEqual(status, 0, "Directory symbolic link unavailable: " + string(output));
+end
+testCase.addTeardown(@() java.nio.file.Files.delete(java.io.File(char(link)).toPath()));
 end
 
 function [output, result] = capturedDemo(action, config)

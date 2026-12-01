@@ -4,7 +4,7 @@ if nargin > 3
     catalog = independentAttempts(options, pinned(4), cache, final);
     return
 end
-training = cached(cache, "training", options.TrainingPath, "*", @() loadTraining(options));
+training = cached(cache, "training|" + options.TrainingPath, options.TrainingPath, "*", @() loadTraining(options));
 testing = testingAvailability(options);
 output = options.OutputDirectory;
 catalog = cell(1, 3);
@@ -105,8 +105,6 @@ cache(key) = entry;
 end
 
 function [identity, detail] = loadTraining(options)
-assert(~any(strcmpi(split(replace(options.TrainingPath, "\", "/"), "/"), "test")), ...
-    'genderRecognition:IndependentTestPath', 'The training path is reserved for independent testing.');
 [~, ~, report] = finalInternal.loadImages(options.TrainingPath);
 finalInternal.checkDatasetProfile(report, "training", options.Synthetic);
 identity = struct('Name', "configured training dataset", 'Path', options.TrainingPath, ...

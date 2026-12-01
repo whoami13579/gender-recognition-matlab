@@ -1,13 +1,9 @@
 function result = demoMenu(options, execute, action)
 % Keep explicit selectors pinned and commit successful menu selections in memory.
 interactive = nargin < 3;
-options.TrainingPath = finalInternal.resolvePath(options.TrainingPath);
+configuredTraining = options.TrainingPath;
+configuredTesting = options.TestingPath;
 options.OutputDirectory = finalInternal.resolvePath(options.OutputDirectory);
-if ismissing(options.TestingPath)
-    options.TestingPath = "";
-else
-    options.TestingPath = finalInternal.resolvePath(options.TestingPath);
-end
 selectors = ["BaselineRun", "NestedRun", "FinalRun", "IndependentAttempt"];
 names = ["baseline cross-validation", "nested cross-validation", "final models", "independent testing"];
 pinned = strings(1, 4);
@@ -24,6 +20,7 @@ training = struct();
 testing = "";
 result = struct();
 last = struct();
+datasetError = [];
 
 if ~interactive
     refresh();
@@ -60,6 +57,17 @@ while true
 end
 
     function refresh()
+        try
+            [options.TrainingPath, options.TestingPath] = ...
+                finalInternal.resolveTrainingPath(configuredTraining, configuredTesting);
+            datasetError = [];
+        catch cause
+            if ~interactive
+                rethrow(cause);
+            end
+            datasetError = cause;
+            return
+        end
         [catalog, training, testing] = demoCatalog(options, pinned, cache);
         for k = 1:3
             if pinned(k) == "" && selected(k) ~= "" && ...
@@ -73,6 +81,13 @@ end
     end
 
     function showStatus()
+        fprintf('\n-------------------- Project Status ------------------------\n');
+        if ~isempty(datasetError)
+            fprintf('Dataset configuration      : Invalid\n%s [%s]\n', ...
+                datasetError.message, datasetError.identifier);
+            fprintf('------------------------------------------------------------\n');
+            return
+        end
         modelChoices = sets(3, selected);
         finalStatus = stageStatus(3, modelChoices, "Ready (4/4)");
         independentStatus = "Pending";
@@ -107,7 +122,6 @@ end
             independentStatus, readiness];
         labels = ["Training Dataset", "Baseline Cross-Validation", "Nested Cross-Validation", ...
             "Final Models", "Independent Test Dataset", "Independent Testing", "Complete Demonstration"];
-        fprintf('\n-------------------- Project Status ------------------------\n');
         for k = 1:numel(labels)
             fprintf('%-27s: %s\n', labels(k), statuses(k));
         end
@@ -133,6 +147,16 @@ end
     end
 
     function output = dispatch(choice)
+        if interactive
+            % A configured directory link can change while the menu waits for input.
+            [trainingPath, testingPath] = finalInternal.resolveTrainingPath(configuredTraining, configuredTesting);
+            if ~isempty(datasetError) || trainingPath ~= options.TrainingPath || testingPath ~= options.TestingPath
+                refresh();
+            end
+        end
+        if ~isempty(datasetError)
+            rethrow(datasetError);
+        end
         output = struct();
         switch choice
             case 1
@@ -572,8 +596,6 @@ end
     function requireDirectory()
         assert(isfolder(options.TrainingPath), 'genderRecognition:InvalidDatasetPath', ...
             'Training data folder missing. Check TrainingPath (%s).', options.TrainingPath);
-        assert(~any(strcmpi(split(replace(options.TrainingPath, "\", "/"), "/"), "test")), ...
-            'genderRecognition:IndependentTestPath', 'Check TrainingPath. The test folder is reserved.');
     end
 
     function requireTraining()

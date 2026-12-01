@@ -12,9 +12,7 @@ arguments
 end
 assert(all(ismember(fieldnames(options.Benchmark), {'WarmupRuns', 'NumRepeats'})), ...
     'genderRecognition:InvalidBenchmarkConfig', 'Specify only warm-up and measured repeat counts.');
-rejectTestPath(trainingPath);
-trainingPath = finalInternal.resolvePath(trainingPath);
-rejectTestPath(trainingPath);
+trainingPath = finalInternal.resolveTrainingPath(trainingPath);
 [images, index, integrity] = finalInternal.loadImages(trainingPath);
 finalInternal.checkDatasetProfile(integrity, "training", options.Synthetic);
 [configs, provenance, outerAssignment, comparison] = ...
@@ -99,9 +97,4 @@ finalInternal.moveArtifact(staging, finalDirectory);
 run = struct('OutputDirectory', finalDirectory, 'Status', "complete", ...
     'Summary', summary, 'Integrity', integrity, 'Verification', verification);
 fprintf('Final training complete. Four saved models verified. Local run: %s\n', finalDirectory);
-end
-
-function rejectTestPath(path)
-assert(~any(strcmpi(split(replace(path, "\", "/"), "/"), "test")), ...
-    'genderRecognition:IndependentTestPath', 'The final training entry point accepts training folders only.');
 end
