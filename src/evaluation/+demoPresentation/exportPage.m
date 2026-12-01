@@ -9,10 +9,7 @@ for k = 1:prod(page.Shape)
     ax(k).FontSize = 12;
 end
 page.Draw(ax);
-title(layout, page.Name, 'FontSize', 17);
-if isscalar(page.Note) && page.Note ~= ""
-    subtitle(layout, page.Note, 'Interpreter', 'none');
-end
+demoPresentation.chartHeading(layout, page.ExportTitle, page.Note);
 exportgraphics(layout, fullfile(directory, name + ".png"), 'Resolution', 180, 'BackgroundColor', 'white');
 exportgraphics(layout, fullfile(directory, name + ".pdf"), 'ContentType', 'vector', 'BackgroundColor', 'white');
 end

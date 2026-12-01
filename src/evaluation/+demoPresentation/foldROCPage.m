@@ -1,6 +1,8 @@
 function page = foldROCPage(run)
 %FOLDROCPAGE Draw saved outer validation ROC curves by method.
-page = demoPresentation.page("Fold ROC", [2 2], @draw, run.Context);
+[stage, source] = demoPresentation.cvProvenance(run);
+page = demoPresentation.page("Fold ROC", [2 2], @draw, "One ROC curve per held-out outer fold.");
+page = demoPresentation.withProvenance(page, stage, source);
 
     function draw(ax)
         s = demoPresentation.style();

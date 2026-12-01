@@ -7,5 +7,6 @@ arguments
     note = ""
     data table = table()
 end
-p = struct('Name', name, 'Shape', shape, 'Draw', draw, 'Note', string(note), 'Table', data);
+p = struct('Name', name, 'ExportTitle', name, 'Shape', shape, 'Draw', draw, ...
+    'Note', string(note), 'Table', data);
 end

@@ -6,14 +6,8 @@ arguments
     directory
     context (1,1) string = ""
 end
-pages = demoPresentation.comparisonPages(baseline, nested);
+pages = demoPresentation.comparisonPages(baseline, nested, context);
 [ok, message] = mkdir(directory);
 assert(ok, 'genderRecognition:CVExportFailed', '%s', message);
-fig = figure('Visible', 'off', 'Color', 'white', 'Position', [100 100 1100 560]);
-cleanup = onCleanup(@() close(fig));
-layout = tiledlayout(fig, 1, 2, 'TileSpacing', 'compact');
-pages(1).Draw([nexttile(layout), nexttile(layout)]);
-title(layout, 'Baseline and nested outer results');
-subtitle(layout, strjoin([context, pages(1).Note], " | "));
-saveCVFigure(fig, directory, "baseline-vs-nested");
+demoPresentation.exportPage(pages(1), directory, "baseline-vs-nested");
 end

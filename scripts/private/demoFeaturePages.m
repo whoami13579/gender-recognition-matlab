@@ -16,7 +16,7 @@ pages = demoPresentation.featurePages(pca, lda, pcaReason + " Run option 3 to sa
 
     function data = frozenProjection(k, kind, name)
         data = demoPresentation.projectionData(kind, pipelines(k).Projection, pipelines(k).Preprocessor, ...
-            "Frozen " + name + " | full-training fit", [], []);
+            "Frozen " + name + " | " + model.Context, [], []);
         data.Revision = model.Revision;
     end
 end

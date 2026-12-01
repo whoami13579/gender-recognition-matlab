@@ -4,14 +4,12 @@ methods = ["pca-bayes", "lda-bayes", "pca-mlp", "lda-mlp"];
 assert(isequal([records.Method], methods), ...
     'genderRecognition:FinalArtifactInvalid', 'Expected all four method records in order.');
 names = ["PCA + Bayes", "LDA + Bayes", "PCA + MLP", "LDA + MLP"];
-tag = "Official independent testing";
-if synthetic
-    tag = "Synthetic independent testing";
-end
+[tag, ~] = demoPresentation.independentProvenance(~synthetic, records(1).NumEvaluationSamples);
 [ok, message] = mkdir(directory);
 assert(ok, 'genderRecognition:FinalExportFailed', '%s', message);
 run = struct('Status', "complete", 'Records', records, 'Summary', demoPresentation.independentSummary(records), ...
-    'Context', tag, 'NumEvaluationSamples', records(1).NumEvaluationSamples, 'CompletedUTC', "", ...
+    'Context', tag, 'OfficialEvaluation', ~synthetic, ...
+    'NumEvaluationSamples', records(1).NumEvaluationSamples, 'CompletedUTC', "", ...
     'TestingPath', "", 'TrainingRevision', "", 'OutputDirectory', "");
 pages = demoPresentation.evaluationPages(run, "independent");
 pageNames = ["accuracy-auc", "test-roc", "confusion-matrices", "inference-time"];
@@ -29,8 +27,12 @@ plotCosts(nexttile(layout), names, timingMedians(training), "Fit (ms)", ["Classi
 plotCosts(nexttile(layout), names, timingMedians(inference), "Inference (ms)", ["Classifier", "Full pipeline"]);
 plotCosts(nexttile(layout), names, [[records.NumClassifierParameters].' [records.CombinedParameterCount].'], ...
     "Fitted parameters", ["Classifier", "Combined"]);
-title(layout, sprintf('%s computational cost (%d-image inference batch, median latency)', ...
-    tag, records(1).NumEvaluationSamples));
+batch = records(1).NumEvaluationSamples + " evaluation images per inference batch";
+fitCount = unique([records.NumTrainingSamples]);
+trainingSizes = strjoin(string(fitCount), ", ");
+demoPresentation.chartHeading(layout, tag + " - Computational cost", ...
+    [batch + " | frozen final models"; "Full-training fit sizes: " + trainingSizes + " images."; ...
+    "In-memory median fit and inference times in milliseconds."]);
 saveCVFigure(fig, directory, "computational-cost");
 clear cleanup
 
@@ -48,8 +50,13 @@ for metric = ["Accuracy", "AUC"]
     plotMetric(ax, names, values, metric, colors);
 end
 legend(ax, ["Fixed baseline CV mean", "Nested outer CV mean", tag], 'Location', 'southoutside');
-title(layout, "Cross-validation and " + lower(tag));
-subtitle(layout, "Final PCA + MLP uses 20 components. Nested outer PCA + MLP uses 10.");
+scope = "Course-profile training dataset";
+if synthetic
+    scope = "Synthetic fixture training dataset";
+end
+demoPresentation.chartHeading(layout, "Outer CV vs " + lower(tag), ...
+    [scope + " | baseline and nested outer-fold means"; ...
+    tag + " | " + batch + " | frozen final models"; "Accuracy and AUC are displayed as fractions."]);
 saveCVFigure(fig, directory, "cross-validation-vs-independent");
 end
 

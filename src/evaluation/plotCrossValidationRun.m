@@ -7,21 +7,17 @@ arguments
     context (1,1) string = ""
 end
 makeDirectory(directory);
-titlePrefix = upperFirst(string(results.Config.Mode));
-if string(results.Status) ~= "complete"
-    titlePrefix = titlePrefix + " (incomplete)";
-end
-if strlength(context) > 0
-    titlePrefix = context;
-end
+[stage, source] = demoPresentation.cvProvenance(results, context);
 names = replace(upper(replace(results.Methods, "-", " + ")), "BAYES", "Bayes");
 standard = demoPresentation.style();
 if string(results.Status) == "complete" && isequal(results.Methods, standard.Methods)
     displayRun = results;
     % Direct experiment exports can be requested before the run directory is committed.
     displayRun.OutputDirectory = string(directory);
-    displayRun.Context = titlePrefix;
-    pages = demoPresentation.evaluationPages(displayRun, titlePrefix);
+    if strlength(context) > 0
+        displayRun.Context = context;
+    end
+    pages = demoPresentation.evaluationPages(displayRun, stage);
     demoPresentation.exportPages(pages, directory);
     if foldROC && ~isempty(results.Records)
         demoPresentation.exportPage(demoPresentation.foldROCPage(displayRun), directory, "fold-roc");
@@ -30,8 +26,9 @@ if string(results.Status) == "complete" && isequal(results.Methods, standard.Met
 end
 fig = figure('Visible', 'off', 'Color', 'white', 'Position', [100 100 720 580]);
 cleanup = onCleanup(@() close(fig));
-ax = axes('Parent', fig, 'FontSize', 11);
-plotCrossValidationMeanROC(results, ax, titlePrefix);
+layout = tiledlayout(fig, 1, 1, 'TileSpacing', 'compact');
+plotCrossValidationMeanROC(results, nexttile(layout), stage);
+demoPresentation.chartHeading(layout, stage + " - Mean ROC", source);
 saveCVFigure(fig, directory, 'mean-roc');
 clear cleanup
 
@@ -49,7 +46,8 @@ if foldROC && ~isempty(results.Records)
         end
         title(ax, names(k));
     end
-    title(layout, titlePrefix + " fold ROC curves");
+    demoPresentation.chartHeading(layout, stage + " - Fold ROC", ...
+        [source; "One ROC per held-out outer fold."]);
     saveCVFigure(fig, directory, 'fold-roc');
     clear cleanup
 end
@@ -60,7 +58,8 @@ layout = tiledlayout(fig, 1, 2, 'TileSpacing', 'compact');
 summary = results.Summary;
 metricPanel(nexttile(layout), names, summary.MeanAccuracy, summary.StdAccuracy, 'Accuracy');
 metricPanel(nexttile(layout), names, summary.MeanAUC, summary.StdAUC, 'AUC');
-title(layout, titlePrefix + " accuracy and AUC (mean ± fold SD)");
+demoPresentation.chartHeading(layout, stage + " - Accuracy and AUC", ...
+    [source; "Accuracy and AUC are fractions. Bars show fold mean and sample SD."]);
 saveCVFigure(fig, directory, 'accuracy-auc');
 clear cleanup
 
@@ -78,8 +77,13 @@ for k = 1:numel(timings)
 end
 countPanel(nexttile(layout, 3), names, summary.FoldClassifierParameters, 'Classifier parameters');
 countPanel(nexttile(layout, 6), names, summary.FoldCombinedParameters, 'Combined parameters');
-title(layout, titlePrefix + " computational cost");
-subtitle(layout, 'Timings show the mean and SD of fold medians. Parameter markers show the fold range.');
+costNote = [source; "Timings show the mean and sample SD of fold medians in seconds."; ...
+    "Parameter markers show the fold median and range."];
+if ~isempty(results.Records)
+    batch = strjoin(string(unique([results.Records.NumEvaluationSamples])), ', ');
+    costNote(end+1) = "In-memory inference batch sizes: " + batch + " images.";
+end
+demoPresentation.chartHeading(layout, stage + " - Computational cost", costNote);
 saveCVFigure(fig, directory, 'computational-cost');
 end
 
@@ -120,10 +124,6 @@ set(ax, 'XTick', 1:numel(names), 'XTickLabel', names, 'XTickLabelRotation', 20, 
 xlim(ax, [0.5 numel(names) + 0.5]);
 ylabel(ax, yLabel);
 grid(ax, 'on');
-end
-
-function value = upperFirst(value)
-value = upper(extractBetween(value, 1, 1)) + extractAfter(value, 1);
 end
 
 function makeDirectory(directory)
