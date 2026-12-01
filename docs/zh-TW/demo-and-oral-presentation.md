@@ -16,6 +16,7 @@ results/cross-validation/nested/run-*/         # Issue #11 巢狀實驗
 results/final-evaluation/run-*/                # Issue #12 最終模型與訓練索引
   independent-test/attempt-*/                 # 如有已存狀態或評估
 results/demo/                                 # 新圖表、實驗與測試記錄
+  diagnostics/pca-*/ 或 lda-*/                # 選用的本機投影診斷
 results/presentation/                         # 已建簡報與備援
 ```
 
@@ -30,6 +31,7 @@ results/presentation/                         # 已建簡報與備援
 | `IndependentAttempt` | 指定含 `test-metadata.json` 的獨立測試。省略時在模型或展示輸出的子目錄尋找與凍結模型及正規化後的 `TestingPath` 相符的已完成記錄。`figures` 使用明確指定的獨立測試結果。 |
 | `CVMode` | 預設 `"both"`。可用 `"baseline"` 或 `"nested"` 選定 `results`、`figures` 或 `quick` 要使用的單一 CV 模式。 |
 | `OutputDirectory` | `results/demo`。新產出應放在 Git 忽略的本機目錄。 |
+| `Verbosity` | 互動選單預設 `"summary"`，批次動作預設 `"detailed"`。`"debug"` 顯示相容性與錯誤診斷。 |
 
 先前報告採用 Issue #11 的 `91c6d5e` 基準與巢狀實驗。另一份本機基準版本為 `66f82ff`。正式最終模型在 `984e14d` 擬合。程式顯示各筆來源及資料範圍。合成測試使用 `Synthetic=true` 與合成產物。
 
@@ -55,9 +57,52 @@ run_demo;
 | 離開 | **0** Exit |
 
 - **首次建立實驗** — 依序選 **5 → 6 → 8 → 14**。開始每項新運算前須確認。基準與巢狀 CV 可以獨立執行。選項 8 需要訓練集、相容的兩份 CV，以及巢狀 CV 保存的訓練端選參建議。選項 1–4 為選用分析。選項 7 可單看基準、巢狀，或檢查相容的兩份結果。
-- **後續成果展示** — 直接選 **14**。A 段展示四法 CV 比較及 MATLAB 桌面的平均 ROC。B 段列出已驗證最終模型的設定、成本與來源。C 段可選一張本機影像，也可以略過或取消。D 段讀取已存獨立測試，或回報目前狀態。整場展示使用已存實驗成果，可選擇執行單張推論。
-- **單張影像與圖表** — 選 **10** 開啟圖片選擇視窗。若無圖形介面，可輸入本機路徑，或按 Enter 取消。桌面會顯示原圖和前處理結果。選 **13** 可在新的本機目錄輸出所選實驗的 PNG／PDF。
+- **後續成果展示** — 直接選 **14**。桌面會以單一可調整大小的儀表板顯示選定的已驗證成果。各頁以圖表選單切換視圖。再次選 14 會依目前選定成果刷新並關閉上一個儀表板。關閉儀表板後可繼續使用 Command Window 選單。
+- **單張影像** — 選 **10** 或儀表板上的 **Select Image**。桌面會顯示原圖、第一個模型的前處理結果、四種預測標籤、原始分數與分數類型。取消或讀檔失敗後，可在儀表板重新選圖。圖形選擇器不可用時可輸入本機路徑，或按 Enter 取消。
 - **獨立測試** — 選 **11** 查詢已驗證模型的測試狀態或已存結果。選 **12** 可重用相容的完成結果，或在取得正式保留集後確認新評估。缺少保留集時仍可展示 CV 和模型，尚未取得的獨立指標維持待補。
+
+### 各選項的視覺化
+
+| 選項 | 桌面顯示 |
+| --- | --- |
+| 1 | 影像與受試者總數、類別分布、每人張數，以及明確選取的本機前處理示例。 |
+| 2 | 各外折的訓練與驗證類別張數、受試者數、跨組重疊查核。 |
+| 3 | PCA 特徵值、個別及累計解釋變異、保留維度、類別投影與特徵臉。 |
+| 4 | 共用分箱的 Fisher LDA 一維分布、類別平均及樣本變異。 |
+| 5 | 基準外折 Accuracy、AUC、平均 ROC、四張混淆矩陣、逐折表現與計時。 |
+| 6 | 巢狀外折結果與選用的訓練端搜尋紀錄，含候選表現、所選設定、理由及耗時。 |
+| 7 | 單看基準或巢狀成果，或比較相同外折的平均、樣本標準差、ROC、逐折結果及成本。 |
+| 8 | 驗證後的模型大小、特徵維度、參數量及全訓練耗時。 |
+| 9 | 凍結設定、驗證、模型來源、複雜度及擬合時間。 |
+| 10 | 原圖、前處理影像及四模型的標籤、原始分數和類型。 |
+| 11 | 最終模型、保留資料與測試紀錄狀態，以及下一步。保留資料只查檔名。 |
+| 12 | 正式或合成獨立測試的指標、ROC、四張混淆矩陣、推論時間及來源。 |
+| 13 | 依階段選圖、預覽和匯出到新的本機 PNG／PDF 目錄。 |
+| 14 | 以選定且已驗證的產物開啟七頁籤儀表板。 |
+
+### Complete Demonstration 儀表板
+
+| 頁籤 | 內容 |
+| --- | --- |
+| Overview | 訓練資料規模、分折設定、完成狀態及基準與巢狀 CV 的 Accuracy、AUC。 |
+| Feature Extraction | PCA 特徵值、解釋變異、特徵臉，以及已保存的 PCA、LDA 投影。離線時可使用凍結模型內的可驗證數值。 |
+| Baseline Cross-Validation | 四法外折成果、平均 ROC、2×2 混淆矩陣、逐折結果及計時。 |
+| Nested Cross-Validation | 外折成果、相容基準比較、內折候選與選取結果，以及另外標示的全訓練設定建議。 |
+| Final Models | 複雜度、模型大小、擬合時間、凍結設定及來源。凍結模型的推論量測來自相容的已完成獨立評估。 |
+| Single Image Prediction | 選擇本機影像，檢視四項預測、Bayes 對數後驗勝算或 MLP logit，以及影像來源。 |
+| Independent Testing | 正式或合成的完成結果。若還沒有可用成果，顯示目前狀態與下一步。 |
+
+圖表頁上的 **Export PNG and PDF** 可匯出目前的圖。選項 **13** 會匯出選定階段，並在桌面開啟單一預覽視窗。每次在 `OutputDirectory` 下建立新的 `figures-*` 目錄，預設位於 `results/demo`。若要批次匯出，可用 `run_demo("figures", ShowFigures=false, FoldROC=true, ...)`。
+
+選項 **3**、**4** 將本次全訓練診斷寫入 `OutputDirectory/diagnostics`。請一起保留 `diagnostic.json` 和 `projection.mat`。第 1 版記錄訓練資料指紋、樣本數、前處理、擬合範圍、程式版本及 MAT 檔校驗碼。MAT 包含類別標籤、實際投影座標及繪圖所需擬合數值。請留在本機。診斷缺少、不相容或損壞時，特徵頁會說明原因及對應的分析選項。開啟、瀏覽或匯出儀表板採用已存實驗成果。
+
+### Command Window 詳細程度
+
+- `run_demo("menu", Verbosity="summary")` 顯示進度、重要數值、新輸出位置及可採取行動的訊息。
+- `run_demo("menu", Verbosity="detailed")` 加上逐折表、凍結模型設定、來源及巢狀搜尋明細。
+- `run_demo("menu", Verbosity="debug")` 加上完整產物診斷、資料指紋和延伸錯誤報告。三種模式都保留輸入提示與重要警告。
+
+程式回傳值保留詳細數值。例如 `result = run_demo("complete", ...)` 可查閱 `result.Baseline.Summary`、`result.Nested.Records`、`result.Final.Summary` 和 `result.Independent`。
 
 ### Project Status 與本機產物探索
 
@@ -66,6 +111,14 @@ run_demo;
 進入功能時，唯一相容產物會自動使用。多份相符時，依目錄、版本與完成時間以編號選擇。新實驗成功或選定已存實驗後，選單會沿用該項。上游變更會觸發相容性檢查，並清除不相容的下游選擇，檔案會保留在本機。若要更換已存 CV，可用選項 7。相容性依訓練集存在時的解碼指紋、已存資料範圍與張數、外折分派，以及凍結模型的選參交接資訊判定。有連結巢狀建議檔時會核對校驗碼。不同來源版本可能相容。較舊模型則依產物當時所保存的來源資訊檢查。
 
 ### 批次與自訂路徑
+
+離線展示時，私下複製選定的完整實驗目錄與選用診斷。明確指定已存產物。若沒有原始資料，兩個資料路徑可指向不同且不存在的目錄。
+
+```matlab
+run_demo("complete", BaselineRun=baselineDir, NestedRun=nestedDir, FinalRun=finalDir, ...
+    TrainingPath="tmp/offline-train", TestingPath="tmp/offline-test", ...
+    OutputDirectory="results/demo", ShowFigures=true, Verbosity="summary");
+```
 
 仍支援上表的具名路徑。例如用 `run_demo("menu", TrainingPath=trainingDir, TestingPath=holdoutDir, OutputDirectory=localOutput)` 啟動自訂選單。若要隔離實驗，將輸出指定到另一個 Git 忽略的目錄，並設定 `DiscoverDefaultRuns=false`。明確指定的產物路徑會鎖定。既有批次動作遇到多份相容產物時，請指定具名路徑。
 

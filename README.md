@@ -11,7 +11,11 @@ setup;
 run_demo;
 ```
 
-For a first experiment, use **5 → 6 → 8 → 14**. For a presentation with compatible saved runs, go directly to **14**. Project Status reports training data, verified results and models, and independent testing availability. The menu discovers local artifacts and offers numbered choices when several match. Confirm new computations explicitly. Complete Demonstration works without the official holdout.
+For a first experiment, use **5 → 6 → 8 → 14**. For a presentation with compatible saved runs, go directly to **14**. MATLAB opens one seven-tab dashboard with CV charts, feature diagnostics, frozen models, local image prediction, and independent testing status. The menu offers numbered choices when several artifacts match. Project Status reports which stages are ready, including when the official holdout is unavailable.
+
+Select **13** to preview and export PNG/PDF charts in a new local `results/demo/figures-*` directory. Select **3** or **4** to save PCA or LDA projection diagnostics for offline viewing. Use `run_demo("menu", Verbosity="detailed")` for fold tables and configurations, or `Verbosity="debug"` for compatibility and error diagnostics. Interactive sessions default to `"summary"`. Batch actions accept `ShowFigures=false` and explicit saved artifact paths.
+
+繁體中文：選 **14** 開啟七頁籤儀表板，選 **13** 預覽並匯出 PNG／PDF。選 **3**、**4** 可保存供離線展示使用的投影診斷。預設在 Command Window 顯示重點摘要，逐折數值、設定和除錯資訊可透過 `Verbosity` 查閱。
 
 在 MATLAB 切換到儲存庫根目錄後執行上述指令。首次建立實驗依序選 **5 → 6 → 8 → 14**。已有相容結果時，直接選 **14**。Project Status 顯示訓練資料、已驗證的實驗與模型，以及獨立測試狀態。多份相容產物可用編號選擇，新運算須明確確認。正式測試集缺少時仍可完整展示可用成果。
 

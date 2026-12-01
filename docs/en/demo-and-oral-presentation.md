@@ -16,6 +16,7 @@ results/cross-validation/nested/run-*/         # Issue #11 nested
 results/final-evaluation/run-*/                # Issue #12 final bundle and training index
   independent-test/attempt-*/                 # saved status/evaluations, if present
 results/demo/                                 # new local plots, runs, and attempts
+  diagnostics/pca-*/ or lda-*/                 # optional local projection diagnostics
 results/presentation/                         # built slides and offline copy
 ```
 
@@ -30,6 +31,7 @@ Relative paths are anchored at the repository root. Absolute paths are supported
 | `IndependentAttempt` | Select a saved attempt directory containing `test-metadata.json`. Without it, independent actions look for a completed attempt matching the frozen bundle and canonical `TestingPath` under the bundle or demo output. `figures` uses an explicitly selected attempt for independent figures. |
 | `CVMode` | `"both"`. Use `"baseline"` or `"nested"` to select one CV mode for `results`, `figures`, or `quick`. |
 | `OutputDirectory` | `results/demo`. Place new outputs in an ignored local directory. |
+| `Verbosity` | `"summary"` for the menu and `"detailed"` for batch actions by default. Set `"debug"` for compatibility and error diagnostics. |
 
 For the previously reported course presentation, choose the Issue #11 baseline and nested runs at revision `91c6d5e`. The other local baseline came from `66f82ff`. The official bundle was fitted at `984e14d`. Each loaded result prints its provenance and scope. Fixture runs use `Synthetic=true` with fixture-only artifacts.
 
@@ -55,9 +57,52 @@ run_demo;
 | Exit | **0** Exit |
 
 - **First experiment** — Choose **5 → 6 → 8 → 14**. Confirm the start of each new computation. Baseline and nested CV can run independently. Option 8 needs the training dataset and compatible baseline and nested runs with the saved training-only recommendations. Options 1–4 are optional analyses. Option 7 can inspect baseline, nested, or a compatible pair.
-- **Later presentations** — Choose **14**. Part A shows four-method CV comparisons and the mean ROC curves in the desktop. Part B gives the verified model settings, costs and provenance. Part C offers one local image and can be skipped or cancelled. Part D shows a saved independent evaluation or explains its status. This option only uses saved experimental evidence and optional single-image inference.
-- **Local image and figures** — Choose **10** to open the image picker. With no graphical picker, enter a path or press Enter to cancel. The desktop shows the original and preprocessed image. Option **13** exports PNG/PDF figures for the selected saved results under a new local directory.
+- **Later presentations** — Choose **14**. On the desktop, the verified selection opens in one resizable dashboard. Use each tab's chart selector to switch views. Running option 14 again refreshes the dashboard from the selected artifacts and closes the previous dashboard. Closing the dashboard leaves the Command Window menu available.
+- **Local image** — Choose **10** or **Select Image** in the dashboard. The desktop shows the original and the preprocessing used by the first model, plus four labels, raw scores and score types. You can select another image in the dashboard after cancelling or encountering a read error. In the text menu, enter a path or press Enter to cancel when the graphical picker is unavailable.
 - **Independent testing** — Choose **11** to see the status or saved results for the verified models. Choose **12** to reuse a compatible completed evaluation or confirm a new one when the official holdout becomes available. With the holdout unavailable, CV and model demonstration still work, and unavailable independent metrics remain pending.
+
+### Charts by menu option
+
+| Option | Desktop view |
+| --- | --- |
+| 1 | Image and subject counts, class distribution, images per subject, and an explicitly selected local preprocessing example. |
+| 2 | Training and validation counts by class and fold, subject counts, and subject-overlap checks. |
+| 3 | PCA eigenvalues, individual and cumulative variance, retained count, class projections, and eigenfaces. |
+| 4 | One-dimensional LDA projections with shared histogram bins, class means and sample variances. |
+| 5 | Baseline outer accuracy, AUC, mean ROC, four count matrices, fold metrics and timings. |
+| 6 | Nested outer results and optional training-only search evidence, including candidate metrics, selected settings, rationale and search time. |
+| 7 | Baseline, nested, or a comparison on matching outer folds with mean, sample SD, ROC, fold and timing views. |
+| 8 | Verified model sizes, feature and parameter counts, and full-training timing. |
+| 9 | Frozen settings, verification and provenance, plus model complexity and fit views. |
+| 10 | Original and preprocessed image, four labels, raw scores and score types. |
+| 11 | Model, holdout and attempt status with the next action. The holdout check uses filenames. |
+| 12 | Official or fixture test metrics, ROC, four count matrices, inference timings and evaluation provenance. |
+| 13 | Grouped chart selection, preview, and export to a new local PNG/PDF directory. |
+| 14 | The seven-tab dashboard using the selected verified artifacts. |
+
+### Complete Demonstration
+
+| Tab | Views |
+| --- | --- |
+| Overview | Dataset size, fold settings, completion status, and baseline and nested accuracy and AUC. |
+| Feature Extraction | PCA spectrum, explained variance and eigenfaces, plus PCA and LDA projections when saved. Frozen model quantities provide an offline fallback. |
+| Baseline Cross-Validation | Four-method outer metrics, mean ROC, 2×2 confusion matrices, folds and benchmark timings. |
+| Nested Cross-Validation | Outer metrics, compatible baseline comparison, inner candidate results and selections, and separate full-training recommendations. |
+| Final Models | Complexity, size, fit time, frozen configurations and provenance. Frozen-model inference requires a compatible completed evaluation. |
+| Single Image Prediction | Choose a local image. Read the four predictions, Bayes log-posterior odds or MLP logits, and the source context. |
+| Independent Testing | Completed official or synthetic evaluation charts, or the status and next step when results are pending or unavailable. |
+
+Use **Export PNG and PDF** to export the current chart. Option **13** exports the selected stage and opens one preview in desktop mode. Each export creates a `figures-*` directory under `OutputDirectory`, which defaults to `results/demo`. Batch export remains available with `run_demo("figures", ShowFigures=false, FoldROC=true, ...)`.
+
+Options **3** and **4** save the requested full-training diagnostics under `OutputDirectory/diagnostics`. Keep `diagnostic.json` and `projection.mat` together. Version 1 records the training fingerprint, sample count, preprocessing, fit scope, source revision and MAT-file checksum. The MAT payload contains class labels, measured projection coordinates and fitted quantities. Keep these files local. Absent, incompatible or damaged diagnostics leave an explanation and menu option in the feature tab. Opening, browsing and exporting the dashboard use saved experimental evidence.
+
+### Command Window detail
+
+- `run_demo("menu", Verbosity="summary")` shows progress, key metrics, new output locations and actionable messages.
+- `run_demo("menu", Verbosity="detailed")` adds fold tables, model settings, provenance and nested search details when inspecting the nested run.
+- `run_demo("menu", Verbosity="debug")` adds full artifact diagnostics, dataset fingerprints and extended errors. Prompts and important warnings appear in every mode.
+
+Returned structs retain the numerical results. For example, `result = run_demo("complete", ...)` provides `result.Baseline.Summary`, `result.Nested.Records`, `result.Final.Summary` and `result.Independent`.
 
 ### Project Status and local artifact discovery
 
@@ -66,6 +111,14 @@ The status panel refreshes after each operation. The training count is based on 
 Enter an action to use a unique compatible candidate. When several match, choose by number using the directory, source revision and date. A new successful run or chosen saved run becomes the active selection. Changes upstream trigger compatibility checks and can clear downstream selections. The files remain available on disk. For a deliberate change, use option 7 to select a different saved CV run. Matching uses the decoded training fingerprint when the dataset is present, saved scope and counts, outer-fold assignments and the frozen model handoff, including the recommendation checksum when linked. Different source revisions may be compatible. For older model bundles, the menu checks the saved provenance available in that bundle.
 
 ### Batch and custom paths
+
+For an offline desktop session, copy the selected run directories and any optional diagnostics privately. Use explicit selectors and point the dataset arguments to two distinct absent directories if the original datasets are unavailable.
+
+```matlab
+run_demo("complete", BaselineRun=baselineDir, NestedRun=nestedDir, FinalRun=finalDir, ...
+    TrainingPath="tmp/offline-train", TestingPath="tmp/offline-test", ...
+    OutputDirectory="results/demo", ShowFigures=true, Verbosity="summary");
+```
 
 The named paths above still work. For example, use `run_demo("menu", TrainingPath=trainingDir, TestingPath=holdoutDir, OutputDirectory=localOutput)` for a configured session. Use `DiscoverDefaultRuns=false` with a separate ignored output directory for an isolated experiment. Explicit artifact selectors stay pinned. Legacy batch actions require a named selector when discovery is ambiguous.
 

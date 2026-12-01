@@ -46,6 +46,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File docs/presentation/build.ps1 
 
 ## 組員與現場彩排
 
+- [ ] 選 **14** 後確認只有一個儀表板視窗。逐一開啟七個頁籤，檢查投影大小下的文字、圖例及 2×2 混淆矩陣。
+- [ ] 用合成影像測試 **Single Image Prediction** 的選圖、取消及再選圖。確認四種原始分數的類型、原圖與前處理圖。
+- [ ] 若需呈現實際投影，先明確執行 **3**、**4**，將可用診斷與三組已驗證成果私下複製到離線展示機。
+- [ ] 使用 **13** 或 **Export PNG and PDF** 匯出備份。開啟新目錄的 PNG 與 PDF 檢查內容。缺少正式保留集時，在 **Independent Testing** 確認狀態。
+
 - [ ] 另一位組員在指定版次照指南獨立重現，記錄 MATLAB 版本、路徑與結果。
 - [ ] 簡報機在無網路連線時啟動 MATLAB。試開備用投影片、PNG／PDF 與模型。
 - [ ] 從乾淨工作階段，現場顯示 baseline、nested、四法 ROC、維度、參數量、訓練與推論時間。
