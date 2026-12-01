@@ -283,6 +283,11 @@ end
         if options.ShowFigures
             if choice == 3
                 pages = demoPresentation.comparisonPages(output.Baseline, output.Nested);
+                baselineComplexity = demoPresentation.cvComplexityPage(output.Baseline);
+                baselineComplexity.Name = "Baseline CV Model Complexity";
+                nestedComplexity = demoPresentation.cvComplexityPage(output.Nested);
+                nestedComplexity.Name = "Nested CV Model Complexity";
+                pages = [pages, baselineComplexity, nestedComplexity];
             else
                 pages = cvPages(output.(capitalize(modes(choice))), modes(choice));
             end

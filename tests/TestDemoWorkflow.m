@@ -317,6 +317,11 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             testCase.verifyTrue(isfile(fullfile(folder, "baseline", "mean-roc.png")));
             testCase.verifyTrue(isfile(fullfile(folder, "nested", "fold-roc.pdf")));
             testCase.verifyTrue(isfile(fullfile(folder, "baseline-vs-nested.pdf")));
+            for stage = ["baseline", "nested"]
+                png = imread(fullfile(folder, stage, "model-complexity.png"));
+                testCase.verifyGreaterThan(nnz(png < 128), 0);
+                testCase.verifyTrue(isfile(fullfile(folder, stage, "model-complexity.pdf")));
+            end
             testCase.verifyFalse(isfolder(fullfile(folder, "independent")));
         end
 
@@ -488,6 +493,7 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             [log, figures] = scriptedMenu(config, ["13", "1", "0"]);
             testCase.assertTrue(isfield(figures.LastResult, 'FigureDirectory'), log);
             testCase.verifyTrue(isfile(fullfile(figures.LastResult.FigureDirectory, "baseline", "mean-roc.png")));
+            testCase.verifyTrue(isfile(fullfile(figures.LastResult.FigureDirectory, "baseline", "model-complexity.pdf")));
         end
 
         function frozenRecommendationMustMatchTheModelConfigurations(testCase)
@@ -711,6 +717,155 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function chartProvenanceSeparatesStageAndDataScope(testCase)
+            config = testCase.options();
+            [~, result] = capturedDemo("quick", config);
+            for pair = {"Baseline", "Baseline CV"; "Nested", "Nested outer CV"}.'
+                run = result.(pair{1});
+                pages = demoPresentation.evaluationPages(run, pair{1});
+                for page = pages
+                    testCase.verifyTrue(startsWith(page.ExportTitle, pair{2} + " - "));
+                    testCase.verifyTrue(contains(page.Note(1), "Synthetic fixture training dataset"));
+                    testCase.verifyTrue(contains(page.Note(1), run.Metadata.Dataset.NumImages + " images"));
+                    testCase.verifyTrue(contains(page.Note(1), numel(run.Folds) + " outer validation folds"));
+                end
+            end
+            % Course-profile and official metadata fixtures exercise labels only.
+            course = result.Baseline;
+            course.Metadata.Dataset.MatchesExpectedProfile = true;
+            [stage, scope] = demoPresentation.cvProvenance(course);
+            testCase.verifyEqual(stage, "Baseline CV");
+            testCase.verifyTrue(startsWith(scope, "Course-profile training dataset"));
+            official = struct('OfficialEvaluation', true, 'BatchSize', 100);
+            [stage, source] = demoPresentation.independentProvenance(official.OfficialEvaluation, official.BatchSize);
+            testCase.verifyEqual(stage, "Official independent testing");
+            testCase.verifyEqual(source, "100 evaluated images | frozen final models");
+
+            models = demoPresentation.modelPages(result.Final, loadFinalModels(testCase.Final));
+            testCase.verifyEqual(models(2).ExportTitle, "Final full-training models - Training time");
+            testCase.verifyTrue(contains(models(2).Note(1), "Synthetic fixture training dataset"));
+            testCase.verifyTrue(contains(models(2).Note(1), result.Final.NumTrainingSamples + " images"));
+        end
+
+        function standaloneExportsRetainScalarAndMultilineHeadings(testCase)
+            folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            previous = get(groot, 'DefaultFigureDeleteFcn');
+            testCase.addTeardown(@() set(groot, 'DefaultFigureDeleteFcn', previous));
+            caption = strings(0,1);
+            heading = "";
+            set(groot, 'DefaultFigureDeleteFcn', @inspect);
+            page = demoPresentation.page("Export probe", [1 1], @(ax) plot(ax, 1:3), "Scalar provenance");
+            demoPresentation.exportPage(page, folder.Folder, "scalar");
+            testCase.verifyEqual(heading, "Export probe");
+            testCase.verifyEqual(caption, "Scalar provenance");
+            page = demoPresentation.withProvenance(page, "Synthetic fixture", ...
+                ["First provenance line"; "Second provenance line"]);
+            demoPresentation.exportPage(page, folder.Folder, "multiline");
+            testCase.verifyEqual(heading, "Synthetic fixture - Export probe");
+            testCase.verifyEqual(caption, ["First provenance line"; "Second provenance line"; "Scalar provenance"]);
+            scalar = imread(fullfile(folder.Folder, "scalar.png"));
+            multiline = imread(fullfile(folder.Folder, "multiline.png"));
+            testCase.verifyFalse(isequal(scalar, multiline));
+            for name = ["scalar", "multiline"]
+                file = fopen(fullfile(folder.Folder, name + ".pdf"), 'rb');
+                testCase.assertGreaterThan(file, 0);
+                closePDF = onCleanup(@() fclose(file));
+                testCase.verifyEqual(char(fread(file, 5, 'uint8').'), '%PDF-');
+                clear closePDF
+            end
+
+            function inspect(fig, ~)
+                layout = findall(fig, 'Type','tiledlayout');
+                heading = string(layout.Title.String);
+                caption = reshape(string(layout.Subtitle.String), [], 1);
+            end
+        end
+
+        function cvComplexityMatchesVerifiedFoldRecords(testCase)
+            styles = demoPresentation.style();
+            fields = ["NumFeatures", "NumClassifierParameters", "CombinedParameterCount"];
+            fig = figure('Visible','off');
+            testCase.addTeardown(@() delete(fig));
+            for directory = [testCase.Baseline, testCase.Nested]
+                run = loadCrossValidationRun(directory);
+                page = demoPresentation.cvComplexityPage(run);
+                clf(fig);
+                layout = tiledlayout(fig, 1, 3);
+                ax = [nexttile(layout), nexttile(layout), nexttile(layout)];
+                page.Draw(ax);
+                testCase.verifyEqual(page.Table.Method, styles.Names.');
+                for k = 1:numel(fields)
+                    testCase.verifyEqual(string(ax(k).XTickLabel(:)), styles.ShortNames.');
+                    for m = 1:4
+                        records = run.Records([run.Records.Method] == styles.Methods(m));
+                        values = [records.(fields(k))];
+                        mark = findobj(ax(k), 'Tag','cv-fold-range','XData',m);
+                        testCase.assertNumElements(mark, 1);
+                        testCase.verifyEqual(mark.YData, median(values));
+                        testCase.verifyEqual(mark.YData-mark.YNegativeDelta, min(values));
+                        testCase.verifyEqual(mark.YData+mark.YPositiveDelta, max(values));
+                    end
+                end
+            end
+        end
+
+        function cvComplexityHandlesVaryingTiedZeroAndMissingCounts(testCase)
+            run = loadCrossValidationRun(testCase.Baseline);
+            run.Summary.FoldClassifierParameters = [2 4 9 4 NaN; 4 4 4 4 4; nan(1,5); 0 0 0 0 0];
+            run.Summary = removevars(run.Summary, ["FoldCombinedParameters", "FoldNormalizationParameters"]);
+            page = demoPresentation.cvComplexityPage(run);
+            fig = figure('Visible','off');
+            testCase.addTeardown(@() delete(fig));
+            layout = tiledlayout(fig, 1, 3);
+            ax = [nexttile(layout), nexttile(layout), nexttile(layout)];
+            page.Draw(ax);
+            marks = findobj(ax(2), 'Tag','cv-fold-range');
+            testCase.verifyNumElements(marks, 3);
+            first = findobj(marks, 'XData', 1);
+            tied = findobj(marks, 'XData', 2);
+            zero = findobj(marks, 'XData', 4);
+            testCase.verifyEqual([first.YData tied.YData zero.YData], [4 4 0]);
+            testCase.verifyEqual([first.YNegativeDelta first.YPositiveDelta], [2 5]);
+            testCase.verifyEqual([tied.YNegativeDelta tied.YPositiveDelta], [0 0]);
+            testCase.verifyEqual(ax(2).YScale, 'linear');
+            testCase.verifyEmpty(findobj(ax(3), 'Tag','cv-fold-range'));
+            testCase.verifyEqual(page.Table.("Combined parameters"), repmat("Unavailable", 4, 1));
+        end
+
+        function completedSyntheticIndependentChartsCarryOnlySafeProvenance(testCase)
+            attempt = run_independent_testing(testCase.Final, testCase.Testing, ...
+                GeneratePlots=false, OutputDirectory=fullfile(testCase.Work, "export-test"));
+            config = testCase.options();
+            config.IndependentAttempt = attempt.OutputDirectory;
+            config.TestingPath = fullfile(testCase.Work, "absent-holdout");
+            [~, results] = capturedDemo("complete", config);
+            pages = demoPresentation.evaluationPages(results.Independent, "independent");
+            for page = pages(~arrayfun(@(p) isempty(p.Draw), pages))
+                testCase.verifyTrue(startsWith(page.ExportTitle, "Synthetic independent testing"));
+                testCase.verifyTrue(any(contains(page.Note, results.Independent.NumEvaluationSamples + " evaluated images")));
+                testCase.verifyFalse(any(contains(page.Note, results.Independent.TestingPath)));
+            end
+        end
+
+        function optionSevenExposesBothComplexityPages(testCase)
+            config = testCase.options();
+            config.ShowFigures = true;
+            config.DiscoverDefaultRuns = false;
+            capture = @() findall(groot, 'Type', 'figure', 'Name', 'Inspect cross-validation');
+            testCase.addTeardown(@() delete(capture()));
+            [~, result] = scriptedMenu(config, ["7", "3", "0"]);
+            testCase.assertEqual(result.LastResult.Baseline.OutputDirectory, testCase.Baseline);
+            fig = capture();
+            testCase.assertNumElements(fig, 1);
+            fig.Visible = 'off';
+            selector = findall(fig, 'Tag','demo-page-selector');
+            for stage = ["Baseline", "Nested"]
+                selector.Value = stage + " CV Model Complexity";
+                selector.ValueChangedFcn(selector, []);
+                testCase.verifyNumElements(findall(fig, 'Tag','cv-fold-range'), 12);
+            end
+        end
+
         function plottedCVValuesFollowSavedRecords(testCase)
             run = loadCrossValidationRun(testCase.Baseline);
             run.Context = "Synthetic CV";
@@ -846,6 +1001,13 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             end
             nestedViews = findall(tabs(4), 'Tag','demo-page-selector');
             testCase.verifyTrue(any(string(nestedViews.Items) == "Inner-fold candidate performance"));
+            for tab = tabs(3:4).'
+                charts = findall(tab, 'Tag','demo-page-selector');
+                testCase.verifyTrue(any(string(charts.Items) == "Model Complexity"));
+                charts.Value = 'Model Complexity';
+                charts.ValueChangedFcn(charts, []);
+                testCase.verifyNumElements(findall(tab, 'Tag','cv-fold-range'), 12);
+            end
             selector = findall(tabs(2), 'Tag','demo-page-selector');
             selector.Value = 'PCA class projections';
             selector.ValueChangedFcn(selector, []);

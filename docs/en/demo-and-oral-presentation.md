@@ -69,9 +69,9 @@ run_demo;
 | 2 | Training and validation counts by class and fold, subject counts, and subject-overlap checks. |
 | 3 | PCA eigenvalues, individual and cumulative variance, retained count, class projections, and eigenfaces. |
 | 4 | One-dimensional LDA projections with shared histogram bins, class means and sample variances. |
-| 5 | Baseline outer accuracy, AUC, mean ROC, four count matrices, fold metrics and timings. |
-| 6 | Nested outer results and optional training-only search evidence, including candidate metrics, selected settings, rationale and search time. |
-| 7 | Baseline, nested, or a comparison on matching outer folds with mean, sample SD, ROC, fold and timing views. |
+| 5 | Baseline outer accuracy, AUC, mean ROC, four count matrices, fold metrics, timings and model complexity. |
+| 6 | Nested outer results and model complexity, plus optional training-only candidate metrics, selected settings, rationale and search time. |
+| 7 | Baseline, nested, or a comparison on matching outer folds, with access to each run's model complexity. |
 | 8 | Verified model sizes, feature and parameter counts, and full-training timing. |
 | 9 | Frozen settings, verification and provenance, plus model complexity and fit views. |
 | 10 | Original and preprocessed image, four labels, raw scores and score types. |
@@ -95,6 +95,8 @@ run_demo;
 Use **Export PNG and PDF** to export the current chart. Option **13** exports the selected stage and opens one preview in desktop mode. Each export creates a `figures-*` directory under `OutputDirectory`, which defaults to `results/demo`. Batch export remains available with `run_demo("figures", ShowFigures=false, FoldROC=true, ...)`.
 
 Options **3** and **4** save the requested full-training diagnostics under `OutputDirectory/diagnostics`. Keep `diagnostic.json` and `projection.mat` together. Version 1 records the training fingerprint, sample count, preprocessing, fit scope, source revision and MAT-file checksum. The MAT payload contains class labels, measured projection coordinates and fitted quantities. Keep these files local. Absent, incompatible or damaged diagnostics leave an explanation and menu option in the feature tab. Opening, browsing and exporting the dashboard use saved experimental evidence.
+
+The **Model Complexity** page in each CV tab shows reduced dimensions, classifier parameters and combined parameters for the fitted outer-fold models. Markers show medians and whiskers span the available fold minimum and maximum. The Final Models tab reports the separately fitted full-training models. Standalone charts include their stage, data scope, and relevant counts and aggregation in the figure. Use these labels to distinguish baseline, nested outer, full-training, synthetic, and official independent results.
 
 ### Command Window detail
 
@@ -140,7 +142,7 @@ run_demo("image", FinalRun=finalDir, ImagePath=localImage);
 
 For `matlab -batch`, pass the desired action and named paths and leave `ShowFigures=false`. For interactive graphical viewing in MATLAB use `ShowFigures=true`; the desktop menu enables figures by default.
 
-The CV tables show accuracy, AUC and sample SD across folds, reduced dimensions, classifier/projection/normalization/combined counts, and classifier/full-pipeline training and inference. The mean ROC figures retain all measured coordinates and the random-ranking diagonal. The four curves overlap on the saved course runs. Fold SD describes fold-to-fold variation. Baseline, nested outer fits and final full-training settings may differ. In particular, final PCA + MLP uses 20 components and the selected nested outer settings used 10.
+The CV tables show accuracy, AUC and sample SD across folds, reduced dimensions, classifier/projection/normalization/combined counts, and classifier/full-pipeline training and inference. The mean ROC figures retain all measured coordinates and the random-ranking diagonal. Fold SD describes fold-to-fold variation. For the actual fitted dimensions in the selected artifacts, check Model Complexity for outer folds and Final Models for the full-training fit.
 
 Timings are in milliseconds. CV shows the mean of the fold medians with a 40-image validation batch for the saved official runs. The final fit tables show medians for 200 training images. Inference uses images in memory. Classifier-only inference starts from projected features. MAT bytes include representation, metadata and compression. A live single-image call measures a different workload from a controlled benchmark.
 
