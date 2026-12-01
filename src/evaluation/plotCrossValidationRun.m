@@ -15,6 +15,19 @@ if strlength(context) > 0
     titlePrefix = context;
 end
 names = replace(upper(replace(results.Methods, "-", " + ")), "BAYES", "Bayes");
+standard = demoPresentation.style();
+if string(results.Status) == "complete" && isequal(results.Methods, standard.Methods)
+    displayRun = results;
+    % Direct experiment exports can be requested before the run directory is committed.
+    displayRun.OutputDirectory = string(directory);
+    displayRun.Context = titlePrefix;
+    pages = demoPresentation.evaluationPages(displayRun, titlePrefix);
+    demoPresentation.exportPages(pages, directory);
+    if foldROC && ~isempty(results.Records)
+        demoPresentation.exportPage(demoPresentation.foldROCPage(displayRun), directory, "fold-roc");
+    end
+    return
+end
 fig = figure('Visible', 'off', 'Color', 'white', 'Position', [100 100 720 580]);
 cleanup = onCleanup(@() close(fig));
 ax = axes('Parent', fig, 'FontSize', 11);

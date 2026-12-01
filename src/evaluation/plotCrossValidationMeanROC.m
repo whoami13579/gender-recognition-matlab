@@ -1,8 +1,9 @@
 function plotCrossValidationMeanROC(results, ax, titlePrefix)
 %PLOTCROSSVALIDATIONMEANROC Draw the saved mean curves for one CV run.
-names = replace(upper(replace(results.Methods, "-", " + ")), "BAYES", "Bayes");
-colors = [0.00 0.35 0.64; 0.78 0.31 0.07; 0.05 0.48 0.37; 0.50 0.27 0.64];
-styles = ["-", "--", "-.", ":"];
+s = demoPresentation.style();
+[known, order] = ismember(results.Methods, s.Methods);
+assert(all(known), 'genderRecognition:InvalidCVRecords', 'Unknown CV method.');
+names = s.ShortNames(order);
 hold(ax, 'on');
 plot(ax, [0 1], [0 1], '--', 'Color', [0.65 0.65 0.65], 'DisplayName', 'Random ranking');
 for k = 1:numel(names)
@@ -12,7 +13,7 @@ for k = 1:numel(names)
         if isnan(results.Summary.MeanAUC(k))
             label = sprintf('%s (%d valid folds)', names(k), curve.NumValidCurves);
         end
-        plot(ax, curve.FPR, curve.TPR, 'Color', colors(k, :), 'LineStyle', styles(k), ...
+        plot(ax, curve.FPR, curve.TPR, 'Color', s.Colors(order(k), :), 'LineStyle', s.Lines(order(k)), ...
             'LineWidth', 2, 'DisplayName', label);
     end
 end

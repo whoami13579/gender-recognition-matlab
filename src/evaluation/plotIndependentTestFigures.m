@@ -4,32 +4,20 @@ methods = ["pca-bayes", "lda-bayes", "pca-mlp", "lda-mlp"];
 assert(isequal([records.Method], methods), ...
     'genderRecognition:FinalArtifactInvalid', 'Expected all four method records in order.');
 names = ["PCA + Bayes", "LDA + Bayes", "PCA + MLP", "LDA + MLP"];
-tag = "Independent test";
+tag = "Official independent testing";
 if synthetic
-    tag = "Synthetic test";
+    tag = "Synthetic independent testing";
 end
 [ok, message] = mkdir(directory);
 assert(ok, 'genderRecognition:FinalExportFailed', '%s', message);
-fig = newFigure([680 530]);
-cleanup = onCleanup(@() close(fig));
-ax = axes(fig);
-plotROCCurves(records, ax);
-grid(ax, 'on');
-title(ax, tag + " ROC comparison");
-if overlappingROC(records)
-    subtitle(ax, "Some or all curves coincide at the same coordinates");
+run = struct('Status', "complete", 'Records', records, 'Summary', demoPresentation.independentSummary(records), ...
+    'Context', tag, 'NumEvaluationSamples', records(1).NumEvaluationSamples, 'CompletedUTC', "", ...
+    'TestingPath', "", 'TrainingRevision', "", 'OutputDirectory', "");
+pages = demoPresentation.evaluationPages(run, "independent");
+pageNames = ["accuracy-auc", "test-roc", "confusion-matrices", "inference-time"];
+for k = 1:numel(pageNames)
+    demoPresentation.exportPage(pages(k), directory, pageNames(k));
 end
-saveCVFigure(fig, directory, "test-roc");
-clear cleanup
-
-fig = newFigure([900 440]);
-cleanup = onCleanup(@() close(fig));
-layout = tiledlayout(fig, 1, 2, 'TileSpacing', 'compact');
-plotMetric(nexttile(layout), names, [records.Accuracy].', "Accuracy", [0.15 0.40 0.62]);
-plotMetric(nexttile(layout), names, [records.AUC].', "AUC", [0.13 0.52 0.45]);
-title(layout, tag + " accuracy and AUC");
-saveCVFigure(fig, directory, "accuracy-auc");
-clear cleanup
 
 fig = newFigure([1260 485]);
 cleanup = onCleanup(@() close(fig));
@@ -67,23 +55,6 @@ end
 
 function fig = newFigure(dimensions)
 fig = figure('Visible', 'off', 'Color', 'white', 'Position', [100 100 dimensions]);
-end
-
-function found = overlappingROC(records)
-found = false;
-curves = arrayfun(@(record) curveCorners(record.ROC), records, 'UniformOutput', false);
-for k = 1:numel(curves) - 1
-    for j = k + 1:numel(records)
-        found = found || isequal(curves{k}, curves{j});
-    end
-end
-end
-
-function corners = curveCorners(roc)
-coordinates = [roc.FPR(:), roc.TPR(:)];
-steps = diff(coordinates);
-turn = steps(1:end-1, 1) .* steps(2:end, 2) - steps(1:end-1, 2) .* steps(2:end, 1);
-corners = coordinates([true; abs(turn) > 8 * eps; true], :);
 end
 
 function values = timingMedians(scope)
