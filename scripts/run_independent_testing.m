@@ -6,6 +6,7 @@ arguments
     testingPath (1,1) string = "test"
     options.GeneratePlots (1,1) logical = true
     options.OutputDirectory (1,1) string = ""
+    options.Progress (1,1) function_handle = @(message) []
 end
 trainingRunDirectory = finalInternal.resolvePath(trainingRunDirectory);
 % This is the only gate to the test directory, including existence checks.
@@ -57,6 +58,8 @@ try
                 initialRNG = rng;
                 for k = 1:numel(pipelines)
                     pipeline = pipelines(k);
+                    options.Progress(sprintf('Independent evaluation | model %d/%d (%s)', ...
+                        k, numel(pipelines), pipeline.Method));
                     [yPred, scores, inference] = benchmarkPipelineInference(pipeline, images, training.Benchmark);
                     metrics = evaluateClassification(testIndex.Labels, yPred, scores);
                     timings = training.Results(k).Timing;

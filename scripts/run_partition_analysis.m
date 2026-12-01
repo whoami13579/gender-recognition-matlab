@@ -1,4 +1,4 @@
-function stats = run_partition_analysis(trainingPath, config)
+function stats = run_partition_analysis(trainingPath, config, detailed)
 %RUN_PARTITION_ANALYSIS Print and return aggregate fold statistics.
 %   Call SETUP first. The default training folder is train/ at the project
 %   root. CONFIG accepts the options documented by CREATEFOLDS.
@@ -9,6 +9,9 @@ if nargin < 1
 end
 if nargin < 2
     config = struct();
+end
+if nargin < 3
+    detailed = true;
 end
 
 try
@@ -59,6 +62,11 @@ assert(stats.Reproducible && stats.GlobalRandomStatePreserved, ...
 % CREATEFOLDS validates membership, class coverage, and grouped separation.
 stats.PartitionIntegrityPassed = true;
 
+if ~detailed
+    fprintf('%d folds | %d images | %d subjects | maximum subject overlap %d | integrity passed\n', ...
+        info.NumFolds, stats.NumSamples, stats.NumSubjects, max(info.SubjectOverlapCounts));
+    return
+end
 fprintf('Training images: %d (%d male, %d female)\n', stats.NumSamples, stats.ClassCounts);
 fprintf('Filename-derived subject IDs: %d (%d male, %d female)\n', ...
     stats.NumSubjects, stats.SubjectClassCounts);

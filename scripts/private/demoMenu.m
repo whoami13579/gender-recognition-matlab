@@ -52,6 +52,9 @@ while true
             fprintf('Cancelled. Returning to the main menu.\n');
         else
             fprintf(2, '%s [%s]\nReturning to the main menu.\n', cause.message, cause.identifier);
+            if options.Verbosity == "debug"
+                fprintf(2, '%s\n', getReport(cause, 'extended', 'hyperlinks', 'off'));
+            end
         end
     end
 end
@@ -77,6 +80,18 @@ end
         end
         if selected(3) == "" && pinned(4) == ""
             selected(4) = "";
+        end
+        if options.Verbosity == "debug"
+            for stage = 1:3
+                for entry = catalog{stage}
+                    fprintf('%s | %s | %s\n', entry.State, entry.Path, entry.Detail);
+                end
+            end
+            if ~isempty(training.Value)
+                fprintf('Decoded training SHA-256: %s\n', training.Value.Digest);
+            elseif training.State ~= "Missing"
+                fprintf('Training verification: %s\n', training.Detail);
+            end
         end
     end
 
@@ -159,18 +174,9 @@ end
         end
         output = struct();
         switch choice
-            case 1
+            case {1, 2, 3, 4}
                 requireDirectory();
-                output.Dataset = run_dataset_analysis(options.TrainingPath);
-            case 2
-                requireDirectory();
-                output.Partition = run_partition_analysis(options.TrainingPath);
-            case 3
-                requireDirectory();
-                output.PCA = run_pca_analysis(options.TrainingPath, struct(), struct(), [], options.ShowFigures);
-            case 4
-                requireDirectory();
-                output.LDA = run_lda_analysis(options.TrainingPath);
+                output = demoDiagnostics(choice, options);
             case {5, 6}
                 output = runCV(choice - 4);
             case 7
@@ -178,21 +184,38 @@ end
             case 8
                 output = train();
             case {9, 10, 11, 12}
+                if choice == 11 && isempty(sets(3, selected)) && pinned(3) == ""
+                    status = struct('Context', "Independent testing", 'Status', "unavailable", ...
+                        'Records', struct([]), 'OutputDirectory', "");
+                    showIndependentStatus(status, "Unavailable", false);
+                    output.Independent = status;
+                    return
+                end
                 rows = chooseSet(3, sets(3, selected));
                 model = catalog{3}(rows(3));
                 output.Final = model.Value.Info;
                 switch choice
                     case 9
-                        showDemoModels(output.Final, model.Value.Pipelines, true);
+                        showDemoModels(output.Final, model.Value.Pipelines, true, options.Verbosity);
+                        if options.ShowFigures
+                            showDemoPages("Verified final models", ...
+                                demoPresentation.modelPages(output.Final, model.Value.Pipelines), options);
+                        end
                     case 10
                         current = imageOptions();
                         if current.ImagePath == ""
                             cancel();
                         end
-                        showDemoModels(output.Final, model.Value.Pipelines, false);
+                        showDemoModels(output.Final, model.Value.Pipelines, false, options.Verbosity);
                         output.Prediction = demoImage(model.Value.Pipelines, current);
                     otherwise
                         output.Independent = independent(model, choice == 12, false);
+                        if choice == 11 || output.Independent.Status ~= "complete"
+                            showIndependentStatus(output.Independent, "4/4 verified", true);
+                        else
+                            showDemoPages(output.Independent.Context, ...
+                                demoPresentation.evaluationPages(output.Independent, "independent"), options);
+                        end
                 end
                 select(3, model.Path);
             case 13
@@ -202,8 +225,9 @@ end
                 baseline = catalog{1}(rows(1));
                 nested = catalog{2}(rows(2));
                 model = catalog{3}(rows(3));
+                environment = struct('Training', training.State, 'Testing', testing);
                 output = demoComplete(baseline.Value, nested.Value, model.Value, options, ...
-                    @presentationImage, @() independent(model, false, true), interactive);
+                    @presentationImage, @() independent(model, false, true), interactive, environment);
                 select(1, baseline.Path);
                 select(2, nested.Path);
                 select(3, model.Path);
@@ -223,12 +247,16 @@ end
         if reuse
             row = chooseSet(stage, choices);
             entry = catalog{stage}(row(stage));
-            showDemoCV(entry.Value, modes(stage), options.FoldDetails);
             output.(capitalize(modes(stage))) = entry.Value;
         else
             output = execute(modes(stage), options);
             run = output.(capitalize(modes(stage)));
             entry = checkNewRun(stage, run);
+        end
+        showDemoCV(entry.Value, modes(stage), options.FoldDetails || options.Verbosity ~= "summary", options.Verbosity);
+        if options.ShowFigures || (stage == 2 && options.Verbosity ~= "summary")
+            pages = cvPages(entry.Value, modes(stage));
+            showDemoPages(entry.Value.Context, pages, options);
         end
         select(stage, entry.Path);
     end
@@ -248,9 +276,17 @@ end
         for k = stages
             modes = ["baseline", "nested"];
             entry = catalog{k}(rows(k));
-            showDemoCV(entry.Value, modes(k), true);
+            showDemoCV(entry.Value, modes(k), options.Verbosity ~= "summary" || options.FoldDetails, options.Verbosity);
             output.(capitalize(modes(k))) = entry.Value;
             select(k, entry.Path);
+        end
+        if options.ShowFigures
+            if choice == 3
+                pages = demoPresentation.comparisonPages(output.Baseline, output.Nested);
+            else
+                pages = cvPages(output.(capitalize(modes(choice))), modes(choice));
+            end
+            showDemoPages("Inspect cross-validation", pages, options);
         end
     end
 
@@ -271,8 +307,8 @@ end
             rows = chooseSet(3, candidates);
             entry = catalog{3}(rows(3));
             output.Final = entry.Value.Info;
-            showDemoModels(output.Final, entry.Value.Pipelines, true);
         else
+            current.ShowFigures = false;
             if ~options.Synthetic
                 assert(isfile(fullfile(current.NestedRun, "configuration-recommendations.json")), ...
                     'genderRecognition:InvalidRecommendation', ...
@@ -280,7 +316,12 @@ end
             end
             output = execute("train", current);
             entry = checkNewRun(3, output.Final);
-            verifyDemoArtifacts(catalog{1}(rows(1)).Value, catalog{2}(rows(2)).Value, entry.Value.Info);
+            verifyDemoArtifacts(catalog{1}(rows(1)).Value, catalog{2}(rows(2)).Value, ...
+                entry.Value.Info, [], options.Verbosity ~= "summary");
+        end
+        showDemoModels(entry.Value.Info, entry.Value.Pipelines, true, options.Verbosity);
+        if options.ShowFigures
+            showDemoPages("Final models", demoPresentation.modelPages(entry.Value.Info, entry.Value.Pipelines), options);
         end
         select(1, current.BaselineRun);
         select(2, current.NestedRun);
@@ -301,7 +342,7 @@ end
     function current = imageOptions()
         current = options;
         if strlength(options.ImagePath) == 0
-            current.ImagePath = options.ImagePicker(options.MenuInput, usejava('awt') && usejava('desktop'));
+            current.ImagePath = options.ImagePicker(options.MenuInput, options.ShowFigures && usejava('desktop'));
         end
     end
 
@@ -340,7 +381,8 @@ end
             elseif ~confirm("Evaluate the configured independent dataset with the four frozen models.", ...
                     ~isempty(attempts), canRun)
                 run = run_independent_testing(model.Path, options.TestingPath, GeneratePlots=false, ...
-                    OutputDirectory=fullfile(options.OutputDirectory, "independent-test"));
+                    OutputDirectory=fullfile(options.OutputDirectory, "independent-test"), ...
+                    Progress=@(message) fprintf('%s\n', message));
                 assert(run.Status == "complete", 'genderRecognition:DemoIndependentFailed', ...
                     'Independent testing %s. %s [%s] Local attempt: %s', ...
                     run.Status, run.Reason, run.ErrorID, run.OutputDirectory);
@@ -367,12 +409,32 @@ end
         if output.Status == "complete"
             select(3, model.Path);
             selected(4) = output.OutputDirectory;
-            if options.ShowFigures
-                ax = plotROCCurves(output.Records);
-                title(ax, output.Context + " ROC");
-            end
         elseif rejected ~= ""
             fprintf('Saved attempt status: %s\n', rejected);
+        end
+    end
+
+    function showIndependentStatus(output, models, hasModels)
+        completed = output.Status == "complete";
+        next = "Use option 8 to prepare or select compatible final models.";
+        if hasModels && completed
+            next = "Use option 12 or 14 to display the completed evaluation.";
+        elseif hasModels && startsWith(testing, "Available") && output.Status == "ready"
+            next = "Use option 12 to explicitly validate and evaluate the configured testing dataset.";
+        elseif hasModels
+            next = "Check the reported status and TestingPath before using option 12.";
+        end
+        notes = [output.Context; "Final models: " + models; "Testing dataset: " + testing; ...
+            "Evaluation status: " + output.Status; "Compatible completed attempt: " + string(completed); next];
+        fprintf('%s\n', strjoin(notes, newline));
+        showDemoPages("Independent testing status", ...
+            demoPresentation.page("Status and next action", [0 0], [], notes), options);
+    end
+
+    function pages = cvPages(run, mode)
+        pages = demoPresentation.evaluationPages(run, capitalize(mode));
+        if mode == "nested"
+            pages = [pages, demoSearchPages(run, options.Verbosity, options.Verbosity ~= "summary")];
         end
     end
 
@@ -410,8 +472,9 @@ end
     end
 
     function output = figures()
-        fprintf('1. Baseline CV\n2. Nested CV\n3. Both compatible CV runs\n4. Saved independent testing\n0. Cancel\n');
-        mode = readChoice('Which figures? ', 4);
+        fprintf(['1. Baseline CV\n2. Nested CV\n3. Both compatible CV runs\n4. Saved independent testing\n' ...
+            '5. Feature extraction and final models\n6. Training inventory and partition from saved CV\n0. Cancel\n']);
+        mode = readChoice('Which figures? ', 6);
         if mode == 0
             cancel();
         end
@@ -419,6 +482,7 @@ end
         current.IndependentAttempt = "";
         baseline = struct('OutputDirectory', "");
         nested = baseline;
+        extra = repmat(demoPresentation.page(""), 1, 0);
         if mode == 4
             rows = chooseSet(3, sets(3, selected));
             model = catalog{3}(rows(3));
@@ -430,6 +494,26 @@ end
                 'No completed independent results. Check options 11 and 12.');
             current.IndependentAttempt = attempts(pick(attempts, names(4), false)).Path;
             current.FinalRun = model.Path;
+        elseif mode == 5
+            rows = chooseSet(3, sets(3, selected));
+            model = catalog{3}(rows(3)).Value;
+            extra = [demoFeaturePages(model.Info, model.Pipelines, options), ...
+                demoPresentation.modelPages(model.Info, model.Pipelines)];
+        elseif mode == 6
+            stage = 1;
+            if isempty(sets(stage, selected))
+                stage = 2;
+            end
+            rows = chooseSet(stage, sets(stage, selected));
+            run = catalog{stage}(rows(stage)).Value;
+            extra = demoPresentation.preparationPages(run.Partition, "partition", run.Context);
+            dataset = run.Metadata.Dataset;
+            if isscalar(dataset.ImagesPerSubjectValues)
+                inventory = struct('NumImages', dataset.NumImages, 'ClassCounts', dataset.ClassCounts, ...
+                    'NumSubjects', sum(dataset.SubjectCounts), 'SubjectCounts', dataset.SubjectCounts, ...
+                    'ImagesPerSubjectDistribution', [dataset.ImagesPerSubjectValues, sum(dataset.SubjectCounts)]);
+                extra = [demoPresentation.preparationPages(inventory, "dataset", run.Context), extra];
+            end
         else
             stages = mode;
             if mode == 3
@@ -443,7 +527,7 @@ end
                 nested = catalog{2}(rows(2)).Value;
             end
         end
-        output = struct('FigureDirectory', demoFigures(current, baseline, nested));
+        output = struct('FigureDirectory', demoFigures(current, baseline, nested, extra));
     end
 
     function rows = sets(stages, paths)

@@ -1,8 +1,9 @@
-function results = run_cross_validation(trainingPath, overrides)
+function results = run_cross_validation(trainingPath, overrides, progress)
 %RUN_CROSS_VALIDATION Run a baseline or nested experiment using training PNGs.
 arguments
     trainingPath = []
     overrides = struct()
+    progress (1,1) function_handle = @(message) []
 end
 root = fileparts(fileparts(mfilename('fullpath')));
 config = crossValidationConfig(overrides);
@@ -22,7 +23,7 @@ if metadata.Dataset.RepositoryTrainingPath && ~metadata.Dataset.MatchesExpectedP
     warning('genderRecognition:UnexpectedTrainingProfile', ...
         'The repository training folder differs from the documented official profile. Review Dataset metadata.');
 end
-results = crossValidatePipelines(images, y, subjects, config);
+results = crossValidatePipelines(images, y, subjects, config, progress);
 metadata.Status = results.Status;
 metadata.ExpectedRecords = numel(results.Methods) * numel(results.Folds);
 metadata.CompletedRecords = numel(results.Records);

@@ -17,6 +17,7 @@ arguments
     options.ImagePath (1,1) string = ""
     options.ImageKind (1,1) string {mustBeMember(options.ImageKind, ["local", "training"])} = "local"
     options.ShowFigures (1,1) logical = action == "menu" && usejava('awt') && usejava('desktop')
+    options.Verbosity (1,1) string {mustBeMember(options.Verbosity, ["", "summary", "detailed", "debug"])} = ""
     options.FoldDetails (1,1) logical = false
     options.FoldROC (1,1) logical = false
     options.Synthetic (1,1) logical = false
@@ -24,6 +25,15 @@ arguments
     options.MenuInput (1,1) function_handle = @readDemoInput
     options.ImagePicker (1,1) function_handle = @pickDemoImage
     options.SyntheticCVOverrides (1,1) struct = struct()
+end
+if options.Verbosity == ""
+    options.Verbosity = defaultVerbosity(action);
+elseif options.Verbosity ~= "summary"
+    options.FoldDetails = true;
+end
+if options.ShowFigures && ~usejava('awt')
+    fprintf('Graphical display unavailable. Using Command Window summaries or file export.\n');
+    options.ShowFigures = false;
 end
 assert(options.Synthetic || isempty(fieldnames(options.SyntheticCVOverrides)), ...
     'genderRecognition:DemoDataScope', 'CV fixture overrides require Synthetic=true.');
@@ -35,6 +45,13 @@ else
     [options.TrainingPath, options.TestingPath] = ...
         finalInternal.resolveTrainingPath(options.TrainingPath, options.TestingPath);
     demo = execute(action, options);
+end
+end
+
+function mode = defaultVerbosity(action)
+mode = "detailed";
+if action == "menu"
+    mode = "summary";
 end
 end
 
@@ -52,16 +69,19 @@ switch action
         if action == "quick"
             [final, pipelines] = demoModels(options);
         end
-        verifyDemoArtifacts(demo.Baseline, demo.Nested, final);
+        verifyDemoArtifacts(demo.Baseline, demo.Nested, final, [], options.Verbosity ~= "summary");
         if options.CVMode ~= "nested"
-            showDemoCV(demo.Baseline, "baseline", options.FoldDetails);
+            showDemoCV(demo.Baseline, "baseline", options.FoldDetails, options.Verbosity);
         end
         if options.CVMode ~= "baseline"
-            showDemoCV(demo.Nested, "nested", options.FoldDetails);
+            showDemoCV(demo.Nested, "nested", options.FoldDetails, options.Verbosity);
+            if options.FoldDetails && options.Verbosity ~= "summary" && demo.Nested.OutputDirectory ~= ""
+                demoSearchPages(demo.Nested, options.Verbosity, true);
+            end
         end
         if action == "quick"
             demo.Final = final;
-            showDemoModels(demo.Final, pipelines, true);
+            showDemoModels(demo.Final, pipelines, true, options.Verbosity);
             if strlength(options.ImagePath) > 0
                 demo.Prediction = demoImage(pipelines, options);
             end
@@ -78,7 +98,7 @@ switch action
         if action == "nested"
             field = "Nested";
         end
-        demo.(field) = run_cross_validation(options.TrainingPath, overrides);
+        demo.(field) = run_cross_validation(options.TrainingPath, overrides, @showProgress);
         fprintf('Use %sRun to display this saved training-side run.\n', field);
     case "train"
         options.CVMode = "both";
@@ -86,23 +106,32 @@ switch action
         nested = demoCV("nested", options);
         destination = fullfile(finalInternal.resolvePath(options.OutputDirectory), "final-evaluation");
         demo.Final = run_final_training(options.TrainingPath, OutputDirectory=destination, ...
-            BaselineRun=baseline.OutputDirectory, NestedRun=nested.OutputDirectory, Synthetic=options.Synthetic);
+            BaselineRun=baseline.OutputDirectory, NestedRun=nested.OutputDirectory, ...
+            Synthetic=options.Synthetic, Progress=@showProgress);
+        if options.ShowFigures
+            current = options;
+            current.FinalRun = demo.Final.OutputDirectory;
+            [info, pipelines] = demoModels(current);
+            showDemoPages("Final models", demoPresentation.modelPages(info, pipelines), options);
+        end
     case "models"
         [demo.Final, pipelines] = demoModels(options);
-        showDemoModels(demo.Final, pipelines, true);
+        showDemoModels(demo.Final, pipelines, true, options.Verbosity);
+        showDemoPages("Verified final models", demoPresentation.modelPages(demo.Final, pipelines), options);
     case "image"
         [demo.Final, pipelines] = demoModels(options);
-        showDemoModels(demo.Final, pipelines, false);
+        showDemoModels(demo.Final, pipelines, false, options.Verbosity);
         demo.Prediction = demoImage(pipelines, options);
     case {"independent-status", "independent"}
         [demo.Final, pipelines] = demoModels(options);
-        showDemoModels(demo.Final, pipelines, false);
+        showDemoModels(demo.Final, pipelines, false, options.Verbosity);
         demo.Independent = demoIndependent(demo.Final, options, action == "independent");
-        if options.ShowFigures && demo.Independent.Status == "complete"
-            ax = plotROCCurves(demo.Independent.Records);
-            title(ax, demo.Independent.Context + " ROC");
-        end
+        showDemoPages(demo.Independent.Context, demoPresentation.evaluationPages(demo.Independent, "independent"), options);
     case "figures"
         demo.FigureDirectory = demoFigures(options);
 end
+end
+
+function showProgress(message)
+fprintf('%s\n', message);
 end

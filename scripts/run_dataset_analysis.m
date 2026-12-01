@@ -1,4 +1,4 @@
-function stats = run_dataset_analysis(trainingPath, config)
+function [stats, preprocessor] = run_dataset_analysis(trainingPath, config, detailed)
 %RUN_DATASET_ANALYSIS Print aggregate statistics for a local training folder.
 %   Call SETUP first. The default folder is train/ at the project root.
 %   STATS contains aggregate values only. No files are written.
@@ -9,6 +9,9 @@ if nargin < 1
 end
 if nargin < 2
     config = struct();
+end
+if nargin < 3
+    detailed = true;
 end
 
 loadingTimer = tic;
@@ -49,6 +52,11 @@ stats.IntensityRange = [min(X, [], 'all'), max(X, [], 'all')];
 featureMatrix = whos('X');
 stats.FeatureMatrixBytes = featureMatrix.bytes;
 
+if ~detailed
+    fprintf('Training dataset | %d images | %d subjects | male %d, female %d\n', ...
+        stats.NumImages, stats.NumSubjects, stats.ClassCounts);
+    return
+end
 fprintf('Training images: %d\nMale images: %d\nFemale images: %d\n', ...
     stats.NumImages, stats.ClassCounts(1), stats.ClassCounts(2));
 if stats.MatchesOfficialTrainingCounts

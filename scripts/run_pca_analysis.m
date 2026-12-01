@@ -1,4 +1,4 @@
-function stats = run_pca_analysis(trainingPath, pcaConfig, preprocessingConfig, foldNumber, showPlots)
+function [stats, diagnostic] = run_pca_analysis(trainingPath, pcaConfig, preprocessingConfig, foldNumber, showPlots, detailed)
 %RUN_PCA_ANALYSIS Report aggregate PCA statistics for local training data.
 %   Run SETUP first. FOLDNUMBER optionally selects a training fold from
 %   CREATEFOLDS with its default settings. SHOWPLOTS defaults to false.
@@ -10,6 +10,7 @@ arguments
     preprocessingConfig = struct()
     foldNumber = []
     showPlots = false
+    detailed (1,1) logical = true
 end
 
 if ~isequal(foldNumber, []) && (~isnumeric(foldNumber) || ~isscalar(foldNumber) || ...
@@ -86,6 +87,52 @@ reducedMatrix = whos('ZTrain');
 stats.TrainFeatureBytes = originalMatrix.bytes;
 stats.ReducedTrainBytes = reducedMatrix.bytes;
 
+if detailed
+    printFit(stats);
+else
+    fprintf('PCA | %s | %d retained components | %.2f%% variance\n', ...
+        stats.FitScope, stats.NumFeatures, 100 * stats.RetainedExplainedVariance);
+end
+
+if ~isempty(foldNumber)
+    XValidation = transformImages(preprocessor, images(validationIdx));
+    transformTimer = tic;
+    ZValidation = transformPCA(pcaModel, XValidation);
+    stats.ValidationTransformSeconds = toc(transformTimer);
+    stats.ValidationClassCounts = [nnz(y(validationIdx) == 0), nnz(y(validationIdx) == 1)];
+    stats.ValidationFeatureSize = size(XValidation);
+    stats.ReducedValidationSize = size(ZValidation);
+    originalMatrix = whos('XValidation');
+    reducedMatrix = whos('ZValidation');
+    stats.ValidationFeatureBytes = originalMatrix.bytes;
+    stats.ReducedValidationBytes = reducedMatrix.bytes;
+    if detailed
+        fprintf('Validation samples: %d male, %d female; subject ID overlap: %d\n', ...
+            stats.ValidationClassCounts, stats.SubjectOverlapCount);
+        fprintf('Validation features: %d x %d -> %d x %d\n', ...
+            stats.ValidationFeatureSize, stats.ReducedValidationSize);
+        fprintf('Validation matrix storage: %d -> %d bytes; PCA transform: %.6f s\n', ...
+            stats.ValidationFeatureBytes, stats.ReducedValidationBytes, stats.ValidationTransformSeconds);
+    end
+end
+if nargout > 1 || showPlots
+    diagnostic = demoPresentation.projectionData("pca", pcaModel, preprocessor, stats.FitScope, ...
+        y(trainIdx), ZTrain(:, 1:min(2, size(ZTrain, 2))));
+end
+if nargout > 1
+    diagnostic.DatasetSHA256 = fingerprintDecodedDataset(images, metadata);
+    diagnostic.FoldNumber = foldNumber;
+end
+if showPlots
+    pages = demoPresentation.featurePages(diagnostic, [], "", "");
+    fig = figure('Name', 'Training PCA explained variance', 'Color', 'white');
+    layout = tiledlayout(fig, 1, 3, 'TileSpacing', 'compact');
+    pages(1).Draw([nexttile(layout), nexttile(layout), nexttile(layout)]);
+    title(layout, 'Training PCA spectrum and explained variance');
+end
+end
+
+function printFit(stats)
 fprintf('PCA fit scope: %s\n', stats.FitScope);
 fprintf('Training samples: %d (%d male, %d female)\n', stats.NumTrainingSamples, stats.TrainClassCounts);
 for k = 1:size(stats.OriginalImageSizes, 1)
@@ -111,45 +158,4 @@ fprintf('Stored fitted projection coefficients: %d\n', stats.NumFittedParameters
 fprintf('Reduced training features: %d x %d\n', stats.ReducedTrainSize);
 fprintf('Training matrix storage: %d -> %d bytes\n', stats.TrainFeatureBytes, stats.ReducedTrainBytes);
 fprintf('PCA fit: %.6f s; training transform: %.6f s\n', stats.FitSeconds, stats.TrainTransformSeconds);
-
-if ~isempty(foldNumber)
-    XValidation = transformImages(preprocessor, images(validationIdx));
-    transformTimer = tic;
-    ZValidation = transformPCA(pcaModel, XValidation);
-    stats.ValidationTransformSeconds = toc(transformTimer);
-    stats.ValidationClassCounts = [nnz(y(validationIdx) == 0), nnz(y(validationIdx) == 1)];
-    stats.ValidationFeatureSize = size(XValidation);
-    stats.ReducedValidationSize = size(ZValidation);
-    originalMatrix = whos('XValidation');
-    reducedMatrix = whos('ZValidation');
-    stats.ValidationFeatureBytes = originalMatrix.bytes;
-    stats.ReducedValidationBytes = reducedMatrix.bytes;
-    fprintf('Validation samples: %d male, %d female; subject ID overlap: %d\n', ...
-        stats.ValidationClassCounts, stats.SubjectOverlapCount);
-    fprintf('Validation features: %d x %d -> %d x %d\n', ...
-        stats.ValidationFeatureSize, stats.ReducedValidationSize);
-    fprintf('Validation matrix storage: %d -> %d bytes; PCA transform: %.6f s\n', ...
-        stats.ValidationFeatureBytes, stats.ReducedValidationBytes, stats.ValidationTransformSeconds);
-end
-
-if showPlots
-    plotVariance(pcaModel, stats.VarianceThresholds);
-end
-end
-
-function plotVariance(model, thresholds)
-figure('Name', 'Training PCA explained variance');
-layout = tiledlayout(2, 1);
-individual = nexttile(layout);
-plot(individual, model.ExplainedVarianceRatio);
-ylabel(individual, 'Explained variance fraction');
-xline(individual, model.NumFeatures, '--', 'Retained count');
-
-cumulative = nexttile(layout);
-plot(cumulative, model.CumulativeExplainedVariance);
-xlabel(cumulative, 'Component index');
-ylabel(cumulative, 'Cumulative fraction');
-xline(cumulative, model.NumFeatures, '--');
-yline(cumulative, thresholds, ':', compose('%.0f%%', 100 * thresholds));
-ylim(cumulative, [0 1.02]);
 end

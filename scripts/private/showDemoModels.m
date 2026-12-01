@@ -1,4 +1,8 @@
-function showDemoModels(info, pipelines, displayResults)
+function showDemoModels(info, pipelines, displayResults, verbosity)
+if verbosity == "summary"
+    fprintf('%s | 4/4 verified | %d training images\n', info.Context, info.NumTrainingSamples);
+    return
+end
 fprintf('\n%s | verified | revision %s | trained %s | %d images\nLocal bundle: %s\n', ...
     info.Context, info.Revision, info.CompletedUTC, info.NumTrainingSamples, info.OutputDirectory);
 fprintf('Selection provenance: %s\n', info.Selection);
@@ -15,5 +19,10 @@ if displayResults
         end
     end
     fprintf('Baseline, nested outer fits, and final full-training settings can differ.\n');
+end
+if verbosity == "debug"
+    fprintf('Training SHA-256: %s\nModel manifest SHA-256: %s\n', ...
+        info.TrainingDecodedSHA256, info.ManifestSHA256);
+    disp(info.SelectionProvenance);
 end
 end

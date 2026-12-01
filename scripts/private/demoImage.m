@@ -1,4 +1,4 @@
-function prediction = demoImage(pipelines, options)
+function [prediction, pixels, processed] = demoImage(pipelines, options)
 assert(strlength(strip(options.ImagePath)) > 0, 'genderRecognition:DemoMissingImage', ...
     'Set ImagePath to one explicitly selected local RGB or grayscale image.');
 path = finalInternal.resolvePath(options.ImagePath);
@@ -35,20 +35,24 @@ summary = table(method, processedSize, rawFeatures, reducedFeatures, labels, cla
 originalSize = [size(pixels,1) size(pixels,2) size(pixels,3)];
 prediction = struct('Context', context, 'OriginalSize', originalSize, 'Summary', summary);
 fprintf('\n%s | input %d x %d x %d\n', context, originalSize);
-fprintf('Grayscale, resize, unit scale and flatten, then PCA or Fisher LDA, then Bayes or MLP.\n');
-disp(summary);
-fprintf(['Course labels: male = 0, female = 1 (positive). Score > 0 predicts 1. Zero predicts 0.\n' ...
-    'Higher scores favor class 1. Score scales differ across methods. Facial appearance cannot establish gender identity.\n']);
-if options.ShowFigures
-    processed = transformImages(pipelines(1).Preprocessor, {pixels}, "images");
-    fig = figure('Name', char(context), 'NumberTitle', 'off');
-    layout = tiledlayout(fig, 1, 2);
-    ax = nexttile(layout);
-    imshow(pixels, 'Parent', ax);
-    title(ax, 'Original image');
-    ax = nexttile(layout);
-    imshow(processed{1}, 'Parent', ax);
-    title(ax, 'Fitted preprocessing');
-    title(layout, context);
+if options.Verbosity == "summary"
+    fprintf('%s\n', strjoin(method + ": " + summary.CourseClass + ...
+        " (" + compose("%.5g", scores) + ", " + scoreType + ")", newline));
+else
+    fprintf('Grayscale, resize, unit scale and flatten, then PCA or Fisher LDA, then Bayes or MLP.\n');
+    disp(summary);
+    fprintf(['Course labels: male = 0, female = 1 (positive). Score > 0 predicts 1. Zero predicts 0.\n' ...
+        'Higher scores favor class 1. Score scales differ across methods. Facial appearance cannot establish gender identity.\n']);
+end
+if options.Verbosity == "debug"
+    fprintf('Selected local image: %s\n', path);
+end
+if options.ShowFigures || nargout > 2
+    examples = transformImages(pipelines(1).Preprocessor, {pixels}, "images");
+    processed = examples{1};
+end
+if options.ShowFigures && nargout == 1
+    fig = uifigure('Name', char(context), 'Color', 'white', 'Position', [120 100 1050 650]);
+    predictionPanel(fig, [], prediction, pixels, processed);
 end
 end

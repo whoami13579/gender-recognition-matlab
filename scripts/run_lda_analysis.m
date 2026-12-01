@@ -1,4 +1,4 @@
-function stats = run_lda_analysis(trainingPath, ldaConfig, preprocessingConfig, foldNumber)
+function [stats, diagnostic] = run_lda_analysis(trainingPath, ldaConfig, preprocessingConfig, foldNumber, detailed)
 %RUN_LDA_ANALYSIS Report aggregate Fisher LDA statistics for local training data.
 %   Run SETUP first. FOLDNUMBER optionally selects a default subject-grouped
 %   fold. The complete training fit is descriptive. The function returns
@@ -9,6 +9,7 @@ arguments
     ldaConfig = struct()
     preprocessingConfig = struct()
     foldNumber = []
+    detailed (1,1) logical = true
 end
 
 if ~isequal(foldNumber, []) && (~isnumeric(foldNumber) || ~isscalar(foldNumber) || ...
@@ -86,6 +87,49 @@ reducedMatrix = whos('ZTrain');
 stats.TrainFeatureBytes = originalMatrix.bytes;
 stats.ReducedTrainBytes = reducedMatrix.bytes;
 
+if detailed
+    printFit(stats);
+else
+    fprintf('Fisher LDA | %s | one dimension | projected mean separation %.5g\n', ...
+        stats.FitScope, stats.ProjectedMeanSeparation);
+end
+
+if ~isempty(foldNumber)
+    XValidation = transformImages(preprocessor, images(validationIdx));
+    transformTimer = tic;
+    ZValidation = transformLDA(ldaModel, XValidation);
+    stats.ValidationTransformSeconds = toc(transformTimer);
+    yValidation = y(validationIdx);
+    stats.ValidationClassCounts = [nnz(yValidation == 0) nnz(yValidation == 1)];
+    stats.ValidationFeatureSize = size(XValidation);
+    stats.ReducedValidationSize = size(ZValidation);
+    [stats.ValidationProjectedMeans, stats.ValidationProjectedVariances] = projectedStats(ZValidation, yValidation);
+    stats.ValidationProjectedMeanSeparation = diff(stats.ValidationProjectedMeans);
+    originalMatrix = whos('XValidation');
+    reducedMatrix = whos('ZValidation');
+    stats.ValidationFeatureBytes = originalMatrix.bytes;
+    stats.ReducedValidationBytes = reducedMatrix.bytes;
+    if detailed
+        fprintf('Validation samples: %d male, %d female; subject ID overlap: %d\n', ...
+            stats.ValidationClassCounts, stats.SubjectOverlapCount);
+        fprintf('Validation features: %d x %d -> %d x %d\n', ...
+            stats.ValidationFeatureSize, stats.ReducedValidationSize);
+        fprintf('Validation projected means [male female]: %.9g %.9g; sample variances: %.9g %.9g\n', ...
+            stats.ValidationProjectedMeans, stats.ValidationProjectedVariances);
+        fprintf('Validation projected mean separation (female minus male): %.9g\n', ...
+            stats.ValidationProjectedMeanSeparation);
+        fprintf('Validation matrix storage: %d -> %d bytes; LDA transform: %.6f s\n', ...
+            stats.ValidationFeatureBytes, stats.ReducedValidationBytes, stats.ValidationTransformSeconds);
+    end
+end
+if nargout > 1
+    diagnostic = demoPresentation.projectionData("lda", ldaModel, preprocessor, stats.FitScope, yTrain, ZTrain);
+    diagnostic.DatasetSHA256 = fingerprintDecodedDataset(images, metadata);
+    diagnostic.FoldNumber = foldNumber;
+end
+end
+
+function printFit(stats)
 fprintf('LDA fit scope: %s\n', stats.FitScope);
 fprintf('Training samples: %d (%d male, %d female)\n', stats.NumTrainingSamples, stats.TrainClassCounts);
 for k = 1:size(stats.OriginalImageSizes, 1)
@@ -113,33 +157,6 @@ fprintf('Regularized Fisher criterion: %.9g; relative solver residual: %.9g\n', 
     stats.RegularizedFisherCriterion, stats.RelativeResidual);
 fprintf('Training matrix storage: %d -> %d bytes\n', stats.TrainFeatureBytes, stats.ReducedTrainBytes);
 fprintf('LDA fit: %.6f s; training transform: %.6f s\n', stats.FitSeconds, stats.TrainTransformSeconds);
-
-if ~isempty(foldNumber)
-    XValidation = transformImages(preprocessor, images(validationIdx));
-    transformTimer = tic;
-    ZValidation = transformLDA(ldaModel, XValidation);
-    stats.ValidationTransformSeconds = toc(transformTimer);
-    yValidation = y(validationIdx);
-    stats.ValidationClassCounts = [nnz(yValidation == 0) nnz(yValidation == 1)];
-    stats.ValidationFeatureSize = size(XValidation);
-    stats.ReducedValidationSize = size(ZValidation);
-    [stats.ValidationProjectedMeans, stats.ValidationProjectedVariances] = projectedStats(ZValidation, yValidation);
-    stats.ValidationProjectedMeanSeparation = diff(stats.ValidationProjectedMeans);
-    originalMatrix = whos('XValidation');
-    reducedMatrix = whos('ZValidation');
-    stats.ValidationFeatureBytes = originalMatrix.bytes;
-    stats.ReducedValidationBytes = reducedMatrix.bytes;
-    fprintf('Validation samples: %d male, %d female; subject ID overlap: %d\n', ...
-        stats.ValidationClassCounts, stats.SubjectOverlapCount);
-    fprintf('Validation features: %d x %d -> %d x %d\n', ...
-        stats.ValidationFeatureSize, stats.ReducedValidationSize);
-    fprintf('Validation projected means [male female]: %.9g %.9g; sample variances: %.9g %.9g\n', ...
-        stats.ValidationProjectedMeans, stats.ValidationProjectedVariances);
-    fprintf('Validation projected mean separation (female minus male): %.9g\n', ...
-        stats.ValidationProjectedMeanSeparation);
-    fprintf('Validation matrix storage: %d -> %d bytes; LDA transform: %.6f s\n', ...
-        stats.ValidationFeatureBytes, stats.ReducedValidationBytes, stats.ValidationTransformSeconds);
-end
 end
 
 function [means, variances] = projectedStats(Z, y)

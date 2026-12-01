@@ -20,7 +20,7 @@ if discover || explicit
     [directory, metadata] = selectAttempt(bundle, options, requested);
 end
 if ~isempty(metadata) && string(metadata.Status) == "complete"
-    result = completed(directory, context, source);
+    result = completed(directory, context, source, options.Verbosity);
     return
 end
 
@@ -29,10 +29,11 @@ if explicit
 elseif evaluate
     destination = fullfile(finalInternal.resolvePath(options.OutputDirectory), "independent-test");
     run = run_independent_testing(bundle.OutputDirectory, requested, ...
-        OutputDirectory=destination, GeneratePlots=false);
+        OutputDirectory=destination, GeneratePlots=false, ...
+        Progress=@(message) fprintf('%s\n', message));
     directory = run.OutputDirectory;
     if run.Status == "complete"
-        result = completed(directory, context, "new");
+        result = completed(directory, context, "new", options.Verbosity);
         return
     end
     metadata = demoTestAttempt(directory, bundle);
@@ -47,7 +48,7 @@ else
 end
 result = struct('Context', context, 'Status', status, 'OutputDirectory', directory, 'Records', struct([]));
 fprintf('\n%s | %s\n', context, status);
-if ~isempty(metadata)
+if ~isempty(metadata) && (options.Verbosity ~= "summary" || status ~= "unavailable")
     fprintf('Saved local attempt: %s | %s | %s\n', directory, metadata.Status, metadata.CompletedUTC);
     if string(metadata.Status) ~= "unavailable" && strlength(string(metadata.Reason)) > 0
         fprintf('%s\n', metadata.Reason);
@@ -158,7 +159,7 @@ end
 same = stored == requested || (ispc && strcmpi(stored, requested));
 end
 
-function result = completed(directory, context, source)
+function result = completed(directory, context, source, verbosity)
 [metadata, records] = demoTestAttempt(directory, []);
 testingPath = recordedTestingPath(metadata);
 assert(strlength(testingPath) > 0, 'genderRecognition:DemoProvenanceUnavailable', ...
@@ -167,18 +168,24 @@ description = "Loaded saved independent evaluation";
 if source == "new"
     description = "Newly evaluated independent results";
 end
-fprintf('\n%s | %s | complete | %s | frozen revision %s\nLocal attempt: %s\nEvaluated testing directory: %s\n', ...
-    context, description, metadata.CompletedUTC, metadata.TrainingRevision, directory, testingPath);
-fprintf('In-memory inference medians in ms for a batch of %d images.\n', metadata.BatchSize);
-summary = table([records.Method].', 100*[records.Accuracy].', [records.AUC].', ...
-    1000*arrayfun(@(r) r.Timing.Inference.Classifier.MedianSeconds, records(:)), ...
-    1000*arrayfun(@(r) r.Timing.Inference.Pipeline.MedianSeconds, records(:)), ...
-    'VariableNames', {'Method','AccuracyPct','AUC','ClassifierBatchMs','PipelineBatchMs'});
-disp(summary);
-fprintf('Confusion matrices use actual labels on rows and predicted labels on columns [0, 1].\n');
-for record = records(:).'
-    fprintf('%s\n', record.Method);
-    disp(record.ConfusionMatrix);
+summary = demoPresentation.independentSummary(records);
+if verbosity == "summary"
+    fprintf('%s | %s | %d evaluated images\n', context, description, metadata.BatchSize);
+    fprintf('%s\n', strjoin(summary.Method + " " + compose("%.2f%%", summary.AccuracyPct) + ...
+        " / AUC " + compose("%.3f", summary.AUC), " | "));
+else
+    fprintf('\n%s | %s | complete | %s | frozen revision %s\nLocal attempt: %s\nEvaluated testing directory: %s\n', ...
+        context, description, metadata.CompletedUTC, metadata.TrainingRevision, directory, testingPath);
+    fprintf('In-memory inference medians in ms for a batch of %d images.\n', metadata.BatchSize);
+    disp(summary);
+    fprintf('Confusion matrices use actual labels on rows and predicted labels on columns [0, 1].\n');
+    for record = records(:).'
+        fprintf('%s\n', record.Method);
+        disp(record.ConfusionMatrix);
+    end
+    if verbosity == "debug"
+        disp(metadata);
+    end
 end
 result = struct('Context', context, 'Status', "complete", 'OutputDirectory', directory, ...
     'Records', records, 'Summary', summary, 'Source', source, 'TestingPath', testingPath, ...

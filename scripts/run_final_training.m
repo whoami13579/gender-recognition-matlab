@@ -9,6 +9,7 @@ arguments
     options.BaselineRun (1,1) string = ""
     options.Synthetic (1,1) logical = false
     options.Benchmark (1,1) struct = struct('WarmupRuns', 2, 'NumRepeats', 5)
+    options.Progress (1,1) function_handle = @(message) []
 end
 assert(all(ismember(fieldnames(options.Benchmark), {'WarmupRuns', 'NumRepeats'})), ...
     'genderRecognition:InvalidBenchmarkConfig', 'Specify only warm-up and measured repeat counts.');
@@ -48,6 +49,7 @@ for k = numel(configs):-1:1
 end
 for k = 1:numel(configs)
     method = string(configs(k).Method);
+    options.Progress(sprintf('Final training | model %d/%d (%s)', k, numel(configs), method));
     [pipeline, timings] = benchmarkPipelineFit(images, index.Labels, method, ...
         configs(k).Configuration, options.Benchmark);
     assert(pipeline.NumTrainingSamples == numel(images) && ...

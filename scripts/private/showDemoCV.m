@@ -1,7 +1,17 @@
-function showDemoCV(run, mode, foldDetails)
+function showDemoCV(run, mode, foldDetails, verbosity)
 if strlength(run.OutputDirectory) == 0
     fprintf('No compatible %s CV run. Set %sRun to its local directory.\n', ...
         mode, upper(extractBefore(mode, 2)) + extractAfter(mode, 1));
+    return
+end
+if verbosity == "summary"
+    s = run.Summary;
+    fprintf('%s | complete | %d outer folds\n', run.Context, numel(run.Folds));
+    fprintf('%s\n', strjoin(s.Method + " " + compose("%.2f%%", 100*s.MeanAccuracy) + ...
+        " / AUC " + compose("%.3f", s.MeanAUC), " | "));
+    if foldDetails
+        disp(foldTable(run.Records));
+    end
     return
 end
 fprintf('\n%s | %s | revision %s | %s\nLocal run: %s\n', ...
@@ -28,6 +38,11 @@ if all(arrayfun(@(curve) isequal(curve.FPR, curves(1).FPR) && ...
 end
 if foldDetails
     disp(foldTable(rows));
+end
+if verbosity == "debug"
+    fprintf('Decoded dataset SHA-256: %s\n', run.Metadata.Dataset.DecodedSHA256);
+    disp(run.Config);
+    disp(run.Metadata);
 end
 end
 

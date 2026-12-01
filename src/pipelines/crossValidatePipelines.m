@@ -1,10 +1,11 @@
-function results = crossValidatePipelines(images, y, subjectIDs, config)
+function results = crossValidatePipelines(images, y, subjectIDs, config, progress)
 %CROSSVALIDATEPIPELINES Evaluate four methods on one five-fold training partition.
 arguments
     images
     y
     subjectIDs
     config = struct()
+    progress (1,1) function_handle = @(message) []
 end
 config = crossValidationConfig(config);
 if ~iscell(images) || ~isvector(images) || numel(images) ~= numel(y)
@@ -32,6 +33,7 @@ if nested
 end
 
 for fold = 1:numel(folds)
+    progress(sprintf('%s CV | outer fold %d/%d', config.Mode, fold, numel(folds)));
     fit = folds(fold).TrainIndices;
     validation = folds(fold).ValidationIndices;
     imagesTrain = images(fit);
@@ -81,6 +83,7 @@ if ~nested
         recommendations{m} = config.Pipeline;
     end
 elseif isempty(failures) && config.Search.RecommendFinal
+    progress("Nested CV | selecting configurations on full training data");
     started = tic;
     [finalFolds, finalPartition] = createFolds(y, subjectIDs, innerOptions);
     finalSearch = struct('Folds', finalFolds, 'Partition', finalPartition, 'Selections', []);
