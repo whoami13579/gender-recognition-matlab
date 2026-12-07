@@ -8,7 +8,7 @@
 
 ## 凍結設定
 
-Issue #11 使用完整訓練集另做一次分層且依受試者分組的四折搜尋，種子為 42，每折使用 150 張擬合、50 張驗證。候選設定先比較平均 AUC，再比較平均準確率（兩者均採 `1e-12` 容差），接著比較較少的平均合計參數量，最後依預先設定的候選順序決定。最終訓練入口會比對已完成巢狀實驗的解碼資料指紋、最終搜尋紀錄及文件設定。程式可從 `results/cross-validation/nested/` 找到唯一符合的本機實驗。若有多筆符合的資料，請以 `NestedRun` 指定。推薦檔案缺少時，程式依已公開的設定重建並記錄來源。若可讀取的證據不一致，程式會回報錯誤。[Issue #11 實驗紀錄](cross-validation-experiments.md)
+完整訓練集的設定選擇使用分層且依受試者分組的四折搜尋，種子為 42。候選設定先比較平均 AUC，再比較平均準確率（兩者均採 `1e-12` 容差），接著比較較少的平均合計參數量，最後依預先設定的候選順序決定。更換為符合課程訓練規格的資料集時，請以 `NestedRun` 指定該資料集已完成的巢狀實驗。最終訓練會核對解碼資料指紋、分折成員與樣本數，以及選出的設定。明確指定的實驗若缺少證據或證據不一致，程式會回報錯誤。預設的原始流程仍可從 `results/cross-validation/nested/` 尋找唯一符合的 Issue #11 實驗，或採用下表記載的設定。[Issue #11 實驗紀錄](cross-validation-experiments.md)
 
 | 方法 | 投影 | 分類器 |
 |---|---|---|
@@ -30,6 +30,8 @@ matlab -wait -batch "setup; run_independent_testing('results/final-evaluation/ru
 ```
 
 將 `run-REPLACE-ME` 換成訓練指令所顯示的執行目錄。也可在 MATLAB 使用 `training = run_final_training("train");` 與 `run_independent_testing(training.OutputDirectory, "test");`。合併入口為 `run_final_evaluation("train", "test")`。`OutputDirectory` 可指定本機由 Git 忽略的輸出目錄，`NestedRun` 與 `BaselineRun` 可指定 Issue #11 保存的實驗。測試資料夾缺少時，狀態為 `unavailable`，正式指標仍待補。取得正式影像後，只需重跑測試指令。
+
+將 `test/` 保留給 100 張正式測試影像，另將舊訓練資料放入由 Git 忽略的本機目錄。完成新資料集的基準與巢狀交叉驗證後，以 `BaselineRun` 和 `NestedRun` 指定這兩次實驗來訓練模型，再用 `run_independent_testing(training.OutputDirectory, "tmp/retrospective-validation", EvaluationMode="retrospective");` 執行回溯驗證。回溯驗證要求兩個類別皆有樣本，並保留解碼影像重疊與標籤衝突的檢查，結果會記錄為獨立的評估階段。將保存的驗證執行目錄指定為 `run_demo` 的 `IndependentAttempt` 即可展示結果。[完整操作指令](../en/final-training-and-testing.md#run-and-reuse)
 
 Issue #13 展示可使用 `models = loadFinalModels(trainingRunDirectory);`，再呼叫 `[labels, scores] = predictPipeline(models(k), images);`。模型依上表順序排列。個別受信任的模型可使用 `loadPipelineModel(modelPath)`。以 `loadEvaluationResults` 讀取當次測試的 `evaluation-results.json`，並以 `plotIndependentTestRun(attemptDirectory, figureDirectory)` 重建圖表。兩筆 Issue #11 摘要皆存在時會輸出固定基準與巢狀外折的比較圖。最終 PCA + MLP 有 20 個主成分，巢狀外折的 PCA + MLP 有 10 個。
 

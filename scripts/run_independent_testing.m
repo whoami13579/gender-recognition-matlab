@@ -1,9 +1,11 @@
 function run = run_independent_testing(trainingRunDirectory, testingPath, options)
 %RUN_INDEPENDENT_TESTING Evaluate only models reloaded from a verified bundle.
 %   Each attempt has a new local directory, including unavailable/blocked attempts.
+%   EvaluationMode="retrospective" allows a non-course validation batch.
 arguments
     trainingRunDirectory (1,1) string
     testingPath (1,1) string = "test"
+    options.EvaluationMode (1,1) string {mustBeMember(options.EvaluationMode, ["official", "retrospective"])} = "official"
     options.GeneratePlots (1,1) logical = true
     options.OutputDirectory (1,1) string = ""
     options.Progress (1,1) function_handle = @(message) []
@@ -12,13 +14,26 @@ trainingRunDirectory = finalInternal.resolvePath(trainingRunDirectory);
 % This is the only gate to the test directory, including existence checks.
 [pipelines, ~, frozen, training, trainingIndex, comparison] = finalInternal.readBundle(trainingRunDirectory);
 verifiedUTC = finalInternal.utcNow();
+retrospective = options.EvaluationMode == "retrospective";
+stage = "independent-test";
+profile = "testing";
+if retrospective
+    stage = "retrospective-validation";
+    profile = stage;
+elseif frozen.Synthetic
+    stage = "synthetic";
+end
 destination = fullfile(trainingRunDirectory, "independent-test");
+if retrospective
+    destination = fullfile(trainingRunDirectory, stage);
+end
 if strlength(options.OutputDirectory) > 0
     destination = finalInternal.resolvePath(options.OutputDirectory);
 end
 [directory, staging] = finalInternal.newRun(destination, "attempt-");
 metadata = struct('SchemaVersion', 1, 'Status', "incomplete", 'Synthetic', frozen.Synthetic, ...
-    'OfficialEvaluation', false, 'TrainingRevision', frozen.RepositoryRevision, ...
+    'OfficialEvaluation', false, 'EvaluationMode', options.EvaluationMode, ...
+    'TrainingRevision', frozen.RepositoryRevision, ...
     'FrozenUTC', frozen.FrozenUTC, 'TrainingCompletedUTC', training.CompletedUTC, ...
     'BundleVerifiedUTC', verifiedUTC, 'TestingPath', testingPath, 'DatasetLoadedUTC', "", ...
     'TimingUnits', "seconds", 'MATLABVersion', string(version), 'ThreadLimit', maxNumCompThreads, ...
@@ -42,7 +57,7 @@ try
             metadata.Reason = "The canonical training and testing directories are identical.";
         elseif ~isfolder(metadata.TestingPath) && ~isfile(metadata.TestingPath)
             metadata.Status = "unavailable";
-            metadata.Reason = "Configured testing directory is absent. Official measurements are pending.";
+            metadata.Reason = "The configured evaluation directory is absent.";
         else
             metadata.DatasetLoadStartedUTC = finalInternal.utcNow();
             [images, testIndex, integrity] = finalInternal.loadImages(metadata.TestingPath);
@@ -54,7 +69,7 @@ try
                 metadata.Status = "blocked";
                 metadata.Reason = "Exact decoded-pixel overlap or conflicting labels invalidate this test set.";
             else
-                finalInternal.checkDatasetProfile(integrity, "testing", frozen.Synthetic);
+                finalInternal.checkDatasetProfile(integrity, profile, frozen.Synthetic);
                 initialRNG = rng;
                 for k = 1:numel(pipelines)
                     pipeline = pipelines(k);
@@ -65,10 +80,6 @@ try
                     timings = training.Results(k).Timing;
                     timings.ClassifierInference = inference.ClassifierInference;
                     timings.PipelineInference = inference.PipelineInference;
-                    stage = "independent-test";
-                    if frozen.Synthetic
-                        stage = "synthetic";
-                    end
                     context = struct('Method', pipeline.Method, 'EvaluationStage', stage);
                     record = buildEvaluationResult(context, metrics, pipeline.Preprocessor, ...
                         pipeline.Projection, pipeline.Classifier, timings);
@@ -86,7 +97,7 @@ try
                     plotIndependentTestFigures(records, comparison, fullfile(staging, "figures"), frozen.Synthetic);
                 end
                 metadata.Status = "complete";
-                metadata.OfficialEvaluation = ~frozen.Synthetic;
+                metadata.OfficialEvaluation = ~frozen.Synthetic && ~retrospective;
                 run.Records = records;
             end
         end
@@ -104,5 +115,7 @@ end
 run.Status = metadata.Status;
 run.Reason = metadata.Reason;
 run.ErrorID = metadata.ErrorID;
-fprintf('Independent testing: %s. Local attempt: %s\n', run.Status, run.OutputDirectory);
+[scope, ~] = demoPresentation.independentProvenance(~frozen.Synthetic && ~retrospective, ...
+    metadata.BatchSize, retrospective);
+fprintf('%s: %s. Local attempt: %s\n', scope, run.Status, run.OutputDirectory);
 end

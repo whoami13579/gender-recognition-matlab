@@ -87,7 +87,8 @@ matrix = reshape([r.ConfusionMatrix], 2, 2, []);
 times = [run.Summary.ClassifierBatchMs, run.Summary.PipelineBatchMs];
 metrics = run.Summary;
 metrics.Method = style.Names.';
-[stage, provenance] = demoPresentation.independentProvenance(run.OfficialEvaluation, run.NumEvaluationSamples);
+[stage, provenance] = demoPresentation.independentProvenance(run.OfficialEvaluation, ...
+    run.NumEvaluationSamples, r(1).EvaluationStage == "retrospective-validation");
 if run.CompletedUTC ~= ""
     provenance = provenance + " | " + run.CompletedUTC;
 end

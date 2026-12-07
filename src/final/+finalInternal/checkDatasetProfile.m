@@ -1,7 +1,7 @@
 function checkDatasetProfile(report, stage, synthetic)
 assert(all(report.ClassCounts > 0), 'genderRecognition:UnexpectedDatasetProfile', ...
     'Both classes must be present in the %s dataset.', stage);
-if synthetic
+if synthetic || stage == "retrospective-validation"
     return
 end
 if stage == "training"

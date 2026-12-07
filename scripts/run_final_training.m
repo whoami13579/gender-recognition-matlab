@@ -1,7 +1,8 @@
 function run = run_final_training(trainingPath, options)
-%RUN_FINAL_TRAINING Freeze Issue #11 settings and fit four full-data models.
+%RUN_FINAL_TRAINING Freeze verified settings and fit four full-data models.
 %   Relative paths resolve from the repository root. Synthetic explicitly
 %   allows small fixtures. OutputDirectory should be local and Git-ignored.
+%   Specify NestedRun to use its verified full-training recommendations.
 arguments
     trainingPath (1,1) string = "train"
     options.OutputDirectory (1,1) string = "results/final-evaluation"

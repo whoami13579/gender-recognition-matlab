@@ -144,6 +144,54 @@ classdef TestFinalWorkflow < matlab.unittest.TestCase
             testCase.verifyEqual(loadFinalModels(testCase.Run.OutputDirectory), first);
         end
 
+        function retrospectiveAttemptKeepsItsScope(testCase)
+            path = testCase.Run.OutputDirectory;
+            result = run_independent_testing(path, testCase.Testing, ...
+                EvaluationMode="retrospective", GeneratePlots=false);
+            testCase.assertEqual(result.Status, "complete", result.Reason);
+            testCase.verifyEqual(string(fileparts(result.OutputDirectory)), ...
+                fullfile(path, "retrospective-validation"));
+            [records, metadata] = loadIndependentTestRun(result.OutputDirectory);
+            testCase.verifyFalse(metadata.OfficialEvaluation);
+            testCase.verifyEqual(metadata.BatchSize, 8);
+            testCase.verifyEqual([records.EvaluationStage], repmat("retrospective-validation", 1, 4));
+            demo = run_demo("independent-status", FinalRun=path, ...
+                IndependentAttempt=result.OutputDirectory, Synthetic=true, ShowFigures=false, Verbosity="summary");
+            testCase.verifyEqual(demo.Independent.Context, "Retrospective held-out validation");
+
+            copy = fullfile(testCase.Work, "retrospective-copy-of-training");
+            copyfile(testCase.Training, copy);
+            duplicate = run_independent_testing(path, copy, EvaluationMode="retrospective");
+            testCase.verifyEqual(duplicate.Status, "blocked");
+        end
+
+        function explicitRecommendationsUseTheirOwnPartition(testCase)
+            candidates = struct('pca_bayes', {{}}, 'lda_bayes', {{}}, ...
+                'pca_mlp', {{}}, 'lda_mlp', {{}});
+            config = struct('Mode', "nested", 'OutputDirectory', testCase.Work, ...
+                'GeneratePlots', false, 'Benchmark', quickBenchmark(), ...
+                'Pipeline', struct('PCA', struct('NumComponents', 2), 'MLP', struct('MaxEpochs', 2)), ...
+                'Search', struct('Candidates', candidates));
+            nested = run_cross_validation(testCase.Training, config);
+            testCase.assertEqual(nested.Status, "complete");
+            options = struct('Synthetic', false, 'NestedRun', nested.OutputDirectory, 'BaselineRun', "");
+            digest = nested.Metadata.Dataset.DecodedSHA256;
+            [rows, provenance] = finalInternal.resolveRecommendations(options, digest);
+            testCase.verifyEqual(rows(1).Configuration.PCA.NumComponents, 2);
+            testCase.verifyEqual(rows(3).Configuration.MLP.MaxEpochs, 2);
+            testCase.verifyEqual(provenance.RecommendationFileSHA256, finalInternal.checksum( ...
+                fullfile(nested.OutputDirectory, "configuration-recommendations.json"), true));
+
+            path = fullfile(nested.OutputDirectory, "configuration-recommendations.json");
+            rows(1).Configuration.PCA.NumComponents = 3;
+            writelines(jsonencode(rows), path);
+            testCase.verifyError(@() finalInternal.resolveRecommendations(options, digest), ...
+                'genderRecognition:InvalidRecommendation');
+            delete(path);
+            testCase.verifyError(@() finalInternal.resolveRecommendations(options, digest), ...
+                'genderRecognition:InvalidRecommendation');
+        end
+
         function missingBlockedAndIncompleteAreExplicit(testCase)
             path = testCase.Run.OutputDirectory;
             missing = run_independent_testing(path, fullfile(testCase.Work, "missing"));

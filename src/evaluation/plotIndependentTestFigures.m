@@ -4,11 +4,13 @@ methods = ["pca-bayes", "lda-bayes", "pca-mlp", "lda-mlp"];
 assert(isequal([records.Method], methods), ...
     'genderRecognition:FinalArtifactInvalid', 'Expected all four method records in order.');
 names = ["PCA + Bayes", "LDA + Bayes", "PCA + MLP", "LDA + MLP"];
-[tag, ~] = demoPresentation.independentProvenance(~synthetic, records(1).NumEvaluationSamples);
+retrospective = records(1).EvaluationStage == "retrospective-validation";
+official = ~synthetic && ~retrospective;
+[tag, ~] = demoPresentation.independentProvenance(official, records(1).NumEvaluationSamples, retrospective);
 [ok, message] = mkdir(directory);
 assert(ok, 'genderRecognition:FinalExportFailed', '%s', message);
 run = struct('Status', "complete", 'Records', records, 'Summary', demoPresentation.independentSummary(records), ...
-    'Context', tag, 'OfficialEvaluation', ~synthetic, ...
+    'Context', tag, 'OfficialEvaluation', official, ...
     'NumEvaluationSamples', records(1).NumEvaluationSamples, 'CompletedUTC', "", ...
     'TestingPath', "", 'TrainingRevision', "", 'OutputDirectory', "");
 pages = demoPresentation.evaluationPages(run, "independent");
@@ -53,6 +55,8 @@ legend(ax, ["Fixed baseline CV mean", "Nested outer CV mean", tag], 'Location', 
 scope = "Course-profile training dataset";
 if synthetic
     scope = "Synthetic fixture training dataset";
+elseif retrospective
+    scope = "Training dataset";
 end
 demoPresentation.chartHeading(layout, "Outer CV vs " + lower(tag), ...
     [scope + " | baseline and nested outer-fold means"; ...

@@ -20,7 +20,7 @@ if discover || explicit
     [directory, metadata] = selectAttempt(bundle, options, requested);
 end
 if ~isempty(metadata) && string(metadata.Status) == "complete"
-    result = completed(directory, context, source, options.Verbosity);
+    result = completed(directory, source, options.Verbosity);
     return
 end
 
@@ -33,7 +33,7 @@ elseif evaluate
         Progress=@(message) fprintf('%s\n', message));
     directory = run.OutputDirectory;
     if run.Status == "complete"
-        result = completed(directory, context, "new", options.Verbosity);
+        result = completed(directory, "new", options.Verbosity);
         return
     end
     metadata = demoTestAttempt(directory, bundle);
@@ -159,8 +159,10 @@ end
 same = stored == requested || (ispc && strcmpi(stored, requested));
 end
 
-function result = completed(directory, context, source, verbosity)
+function result = completed(directory, source, verbosity)
 [metadata, records] = demoTestAttempt(directory, []);
+[context, ~] = demoPresentation.independentProvenance(metadata.OfficialEvaluation, ...
+    metadata.BatchSize, records(1).EvaluationStage == "retrospective-validation");
 testingPath = recordedTestingPath(metadata);
 assert(strlength(testingPath) > 0, 'genderRecognition:DemoProvenanceUnavailable', ...
     'The selected completed attempt has no recorded testing directory (%s).', directory);
