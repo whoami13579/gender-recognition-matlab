@@ -94,8 +94,38 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             testCase.verifyEqual(result.Independent.Status, "unavailable");
             testCase.verifyEmpty(result.Independent.Records);
             testCase.verifyTrue(contains(output, "Synthetic independent testing dataset unavailable."));
-            testCase.verifyTrue(contains(output, "Independent accuracy, ROC, AUC, and inference time remain pending."));
+            testCase.verifyTrue(contains(output, "Accuracy, ROC, AUC, and inference time remain pending."));
             testCase.verifyEqual(testCase.fileList(), before);
+        end
+
+        function savedRetrospectiveAttemptsShowTheirScopeForEveryStatus(testCase)
+            invalid = fullfile(testCase.Work, "invalid-retrospective");
+            mkdir(invalid);
+            writelines("Unreadable PNG", fullfile(invalid, "man_1_1.png"));
+            testingPaths = [testCase.Testing, fullfile(testCase.Work, "absent-retrospective"), ...
+                testCase.Training, invalid];
+            statuses = ["complete", "unavailable", "blocked", "incomplete"];
+            headings = ["Loaded saved independent evaluation", statuses(2:end)];
+            scope = "Retrospective held-out validation";
+            config = testCase.options();
+            config.ShowFigures = false;
+            config.Verbosity = "summary";
+            for k = 1:numel(statuses)
+                attempt = run_independent_testing(testCase.Final, testingPaths(k), ...
+                    EvaluationMode="retrospective", GeneratePlots=false);
+                testCase.assertEqual(attempt.Status, statuses(k), attempt.Reason);
+                config.IndependentAttempt = attempt.OutputDirectory;
+                [output, demo] = capturedDemo("independent-status", config);
+                testCase.verifyEqual(demo.Independent.Status, statuses(k));
+                testCase.verifyEqual(demo.Independent.Context, scope);
+                testCase.verifyTrue(contains(output, scope + " | " + headings(k)));
+            end
+
+            [output, menu] = scriptedMenu(config, ["11", "0"]);
+            testCase.verifyEqual(menu.LastResult.Independent.Status, "incomplete");
+            testCase.verifyEqual(menu.LastResult.Independent.Context, scope);
+            testCase.verifyEmpty(menu.LastResult.Independent.Records);
+            testCase.verifyTrue(contains(output, scope + " | incomplete"));
         end
 
         function evaluatesAndReloadsSyntheticAttemptUnderConfiguredOutput(testCase)

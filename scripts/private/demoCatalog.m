@@ -58,7 +58,7 @@ function entry = emptyEntry()
 entry = struct('Path', "", 'State', "Missing", 'Value', [], 'Detail', "", 'Stamp', "");
 end
 
-function entry = cached(cache, key, path, patterns, loader)
+function entry = cached(cache, key, path, patterns, loader, readIncomplete)
 signature = strings(0, 1);
 present = isfolder(path);
 if present
@@ -79,7 +79,7 @@ entry = emptyEntry();
 entry.Path = path;
 entry.Stamp = stamp;
 if present
-    if endsWith(path, ".incomplete")
+    if endsWith(path, ".incomplete") && (nargin < 6 || ~readIncomplete)
         entry.State = "Incomplete";
         entry.Detail = "The export has not been committed.";
     else
@@ -159,7 +159,7 @@ for k = 1:numel(paths)
     path = paths(k);
     key = "attempt|" + path + "|" + final.Value.Info.ManifestSHA256;
     rows(k) = cached(cache, key, path, ["test-metadata.json", "evaluation-results.json"], ...
-        @() loadAttempt(path, final.Value.Info));
+        @() loadAttempt(path, final.Value.Info), explicit ~= "");
 end
 end
 

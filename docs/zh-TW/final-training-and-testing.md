@@ -8,16 +8,16 @@
 
 ## 凍結設定
 
-完整訓練集的設定選擇使用分層且依受試者分組的四折搜尋，種子為 42。候選設定先比較平均 AUC，再比較平均準確率（兩者均採 `1e-12` 容差），接著比較較少的平均合計參數量，最後依預先設定的候選順序決定。更換為符合課程訓練規格的資料集時，請以 `NestedRun` 指定該資料集已完成的巢狀實驗。最終訓練會核對解碼資料指紋、分折成員與樣本數，以及選出的設定。明確指定的實驗若缺少證據或證據不一致，程式會回報錯誤。預設的原始流程仍可從 `results/cross-validation/nested/` 尋找唯一符合的 Issue #11 實驗，或採用下表記載的設定。[Issue #11 實驗紀錄](cross-validation-experiments.md)
+完整訓練集的設定選擇使用分層且依受試者分組的四折搜尋，種子為 42。候選設定先比較平均 AUC，再比較平均準確率（兩者均採 `1e-12` 容差），接著比較較少的平均合計參數量，最後依預先設定的候選順序決定。更換為符合課程訓練規格的資料集時，請以 `NestedRun` 指定該資料集已完成的巢狀實驗。最終訓練會核對解碼資料指紋、分折成員與樣本數，以及選出的設定。明確指定的實驗若缺少證據或證據不一致，程式會回報錯誤。預設的原始流程仍可從 `results/cross-validation/nested/` 尋找唯一符合的 Issue #11 實驗，或採用下表的原始課程訓練設定。[Issue #11 實驗紀錄](cross-validation-experiments.md)
 
-| 方法 | 投影 | 分類器 |
+| 方法 | 原始課程訓練的設定 | 以新訓練集選出的設定 |
 |---|---|---|
-| PCA + Bayes | 10 個主成分 | 完整共變異數、經驗先驗、正則化 0.01 |
-| LDA + Bayes | 1 個 Fisher LDA 特徵、正則化 0.01 | 共用共變異數、經驗先驗、正則化 0.01 |
-| PCA + MLP | 20 個主成分 | 16 個 tanh 隱藏神經元 |
-| LDA + MLP | 1 個 Fisher LDA 特徵、正則化 0.01 | 8 個 tanh 隱藏神經元 |
+| PCA + Bayes | 10 個主成分、完整共變異數、貝氏正則化 0.01 | 40 個主成分、完整共變異數、貝氏正則化 0.1 |
+| LDA + Bayes | 1 個特徵、Fisher 正則化 0.01、共用共變異數、貝氏正則化 0.01 | 1 個特徵、Fisher 正則化 1、完整共變異數、貝氏正則化 0.01 |
+| PCA + MLP | 20 個主成分、16 個 tanh 隱藏神經元 | 40 個主成分、8 個 tanh 隱藏神經元 |
+| LDA + MLP | 1 個特徵、Fisher 正則化 0.01、8 個 tanh 隱藏神經元 | 1 個特徵、Fisher 正則化 1、16 個 tanh 隱藏神經元 |
 
-前處理為 64 × 64 灰階雙精度，強度縮放至 `[0, 1]`，攤平後生成 4,096 維輸入。兩個 MLP 均採訓練集標準化、Glorot 均勻初始化、種子 42 的區域 `mt19937ar` 亂數流、學習率 0.01、動量 0.9、300 輪、批次大小 16，L2 係數為 `1e-4`。四條流程各自用完整的 200 張訓練影像擬合各階段。MLP 使用固定訓練輪數。
+各次訓練的實際設定可在模型套件的 `frozen-configurations.json` 查閱。兩次實驗都採用 64 × 64 灰階雙精度前處理，將強度縮放至 `[0, 1]`，攤平後生成 4,096 維輸入。兩個貝氏模型均使用經驗先驗。MLP 均採訓練集標準化、Glorot 均勻初始化、種子 42 的區域 `mt19937ar` 亂數流、學習率 0.01、動量 0.9、300 輪、批次大小 16，L2 係數為 `1e-4`。四條流程各自用完整的 200 張訓練影像擬合各階段。MLP 使用固定訓練輪數。
 
 ## 執行與模型重用
 
@@ -33,7 +33,7 @@ matlab -wait -batch "setup; run_independent_testing('results/final-evaluation/ru
 
 將 `test/` 保留給 100 張正式測試影像，另將舊訓練資料放入由 Git 忽略的本機目錄。完成新資料集的基準與巢狀交叉驗證後，以 `BaselineRun` 和 `NestedRun` 指定這兩次實驗來訓練模型，再用 `run_independent_testing(training.OutputDirectory, "tmp/retrospective-validation", EvaluationMode="retrospective");` 執行回溯驗證。回溯驗證要求兩個類別皆有樣本，並保留解碼影像重疊與標籤衝突的檢查，結果會記錄為獨立的評估階段。將保存的驗證執行目錄指定為 `run_demo` 的 `IndependentAttempt` 即可展示結果。[完整操作指令](../en/final-training-and-testing.md#run-and-reuse)
 
-Issue #13 展示可使用 `models = loadFinalModels(trainingRunDirectory);`，再呼叫 `[labels, scores] = predictPipeline(models(k), images);`。模型依上表順序排列。個別受信任的模型可使用 `loadPipelineModel(modelPath)`。以 `loadEvaluationResults` 讀取當次測試的 `evaluation-results.json`，並以 `plotIndependentTestRun(attemptDirectory, figureDirectory)` 重建圖表。兩筆 Issue #11 摘要皆存在時會輸出固定基準與巢狀外折的比較圖。最終 PCA + MLP 有 20 個主成分，巢狀外折的 PCA + MLP 有 10 個。
+Issue #13 展示可使用 `models = loadFinalModels(trainingRunDirectory);`，再呼叫 `[labels, scores] = predictPipeline(models(k), images);`。模型依上表順序排列。個別受信任的模型可使用 `loadPipelineModel(modelPath)`。以 `loadEvaluationResults` 讀取當次測試的 `evaluation-results.json`，並以 `plotIndependentTestRun(attemptDirectory, figureDirectory)` 重建圖表。兩筆交叉驗證摘要皆存在時會輸出固定基準與巢狀外折的比較圖。原始 Issue #11 實驗的 PCA + MLP 在巢狀外折使用 10 個主成分，最終擬合使用 20 個。
 
 ## 模型套件與資料完整性
 

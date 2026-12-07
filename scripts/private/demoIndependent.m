@@ -5,10 +5,6 @@ end
 if nargin < 5
     source = "saved";
 end
-context = "Official independent testing";
-if bundle.Synthetic
-    context = "Synthetic independent testing";
-end
 explicit = strlength(options.IndependentAttempt) > 0;
 requested = "";
 if ~explicit && strlength(options.TestingPath) > 0
@@ -46,6 +42,11 @@ else
         status = "unavailable";
     end
 end
+if isempty(metadata)
+    context = demoPresentation.independentProvenance(~bundle.Synthetic, []);
+else
+    context = attemptContext(metadata);
+end
 result = struct('Context', context, 'Status', status, 'OutputDirectory', directory, 'Records', struct([]));
 fprintf('\n%s | %s\n', context, status);
 if ~isempty(metadata) && (options.Verbosity ~= "summary" || status ~= "unavailable")
@@ -58,7 +59,7 @@ switch status
     case "unavailable"
         fprintf('%s dataset unavailable.\n', context);
         fprintf('Final models are trained and ready.\n');
-        fprintf('Independent accuracy, ROC, AUC, and inference time remain pending.\n');
+        fprintf('Accuracy, ROC, AUC, and inference time remain pending.\n');
     case "ready"
         fprintf('Configured dataset path exists. Run the independent action to validate and evaluate it.\n');
     case "blocked"
@@ -159,10 +160,14 @@ end
 same = stored == requested || (ispc && strcmpi(stored, requested));
 end
 
+function context = attemptContext(metadata)
+retrospective = isfield(metadata, 'EvaluationMode') && string(metadata.EvaluationMode) == "retrospective";
+context = demoPresentation.independentProvenance(~metadata.Synthetic, [], retrospective);
+end
+
 function result = completed(directory, source, verbosity)
 [metadata, records] = demoTestAttempt(directory, []);
-[context, ~] = demoPresentation.independentProvenance(metadata.OfficialEvaluation, ...
-    metadata.BatchSize, records(1).EvaluationStage == "retrospective-validation");
+context = attemptContext(metadata);
 testingPath = recordedTestingPath(metadata);
 assert(strlength(testingPath) > 0, 'genderRecognition:DemoProvenanceUnavailable', ...
     'The selected completed attempt has no recorded testing directory (%s).', directory);
