@@ -89,6 +89,9 @@ for idx = 1:numel(rows)
     rows(idx).FP = result.ConfusionMatrix(1, 2);
     rows(idx).FN = result.ConfusionMatrix(2, 1);
     rows(idx).TP = result.ConfusionMatrix(2, 2);
+    if all([results.EvaluationStage] ~= "cross-validation")
+        [rows(idx).Precision, rows(idx).Recall, rows(idx).F1] = classificationRates(result.ConfusionMatrix);
+    end
     rows(idx).ClassifierFitSeconds = timingValue(timing.Training.Classifier, 'MedianSeconds');
     rows(idx).PipelineFitSeconds = timingValue(timing.Training.Pipeline, 'MedianSeconds');
     rows(idx).ClassifierInferenceSeconds = timingValue(timing.Inference.Classifier, 'MedianSeconds');

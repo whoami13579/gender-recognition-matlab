@@ -80,52 +80,11 @@ if isempty(run) || run.Status ~= "complete"
     pages = demoPresentation.page("Evaluation status", [0 0], [], status);
     return
 end
-r = run.Records;
-style = demoPresentation.style();
-assert(isequal([r.Method], style.Methods));
-matrix = reshape([r.ConfusionMatrix], 2, 2, []);
-times = [run.Summary.ClassifierBatchMs, run.Summary.PipelineBatchMs];
-metrics = run.Summary;
-metrics.Method = style.Names.';
-[stage, provenance] = demoPresentation.independentProvenance(run.OfficialEvaluation, ...
-    run.NumEvaluationSamples, r(1).EvaluationStage == "retrospective-validation");
-if run.CompletedUTC ~= ""
-    provenance = provenance + " | " + run.CompletedUTC;
+metadata = struct();
+integrity = struct();
+if isfield(run, 'Metadata')
+    metadata = run.Metadata;
+    integrity = run.Dataset.Integrity;
 end
-pages = [demoPresentation.page("Accuracy and AUC", [1 2], @drawMetrics, "Metrics over the evaluation set.", metrics), ...
-    demoPresentation.page("ROC", [1 1], @drawROC, "ROC over the evaluation set."), ...
-    demoPresentation.page("Confusion matrices", [2 2], @(ax) demoPresentation.confusion(ax, matrix), ...
-    "Raw counts. Class order is Male (0), Female (1)."), ...
-    demoPresentation.page("Inference time", [1 1], @(ax) demoPresentation.methodBars(ax, times, ...
-    "Median in-memory inference (ms per batch)", [], ["Classifier", "Full pipeline"]), ...
-    "In-memory batch size: " + run.NumEvaluationSamples + " images."), ...
-    demoPresentation.page("Provenance", [0 0], [], ["Frozen model revision: " + run.TrainingRevision; ...
-    "Recorded testing directory: " + run.TestingPath; "Saved attempt: " + run.OutputDirectory])];
-pages = demoPresentation.withProvenance(pages, stage, [stage; provenance]);
-
-    function drawMetrics(ax)
-        demoPresentation.methodBars(ax(1), 100*[r.Accuracy].', "Accuracy (%)", [0 100]);
-        demoPresentation.methodBars(ax(2), [r.AUC].', "AUC", [0 1]);
-    end
-    function drawROC(ax)
-        plotROCCurves(r, ax, true);
-        title(ax, stage + " ROC");
-        for k = 1:numel(r)-1
-            for j = k+1:numel(r)
-                if isequal(rocCorners(r(k).ROC), rocCorners(r(j).ROC))
-                    subtitle(ax, 'Some or all measured curves coincide');
-                end
-            end
-        end
-        grid(ax, 'on');
-    end
-end
-
-function points = rocCorners(roc)
-points = [roc.FPR(:), roc.TPR(:)];
-steps = diff(points);
-turn = steps(1:end-1,1).*steps(2:end,2) - steps(1:end-1,2).*steps(2:end,1);
-if ~isempty(points)
-    points = points([true; abs(turn) > 8*eps; true], :);
-end
+pages = demoPresentation.testingPages(run.Records, run.Context, metadata, integrity);
 end

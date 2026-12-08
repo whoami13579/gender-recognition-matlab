@@ -5,14 +5,15 @@ arguments
     pipelines
     independent = []
 end
-s = demoPresentation.style();
+methods = [pipelines.Method];
+s = demoPresentation.style(methods);
 stats = info.Summary;
 scopes = ["Classifier", "Full pipeline"];
 sizeKiB = stats.ModelBytes / 1024;
 parameters = [stats.NumClassifierParameters, stats.CombinedParameterCount];
 times = [stats.ClassifierFitMs, stats.PipelineFitMs];
 metrics = table(s.Names.', stats.NumFeatures, stats.NumClassifierParameters, stats.CombinedParameterCount, ...
-    stats.ModelBytes, stats.PipelineFitMs, repmat("Verified", 4, 1), 'VariableNames', ...
+    stats.ModelBytes, stats.PipelineFitMs, repmat("Verified", numel(methods), 1), 'VariableNames', ...
     {'Method', 'Features', 'Classifier params', 'Combined params', 'MAT bytes', 'Pipeline fit ms', 'Status'});
 scope = "Course-profile training dataset";
 if info.Synthetic
@@ -22,7 +23,7 @@ note = scope + " (" + info.NumTrainingSamples + " images) | " + height(stats) + 
 pages = [demoPresentation.page("Model size and complexity", [1 3], @drawSizes, ...
     "Combined count includes projection, normalization and classifier parameters.", metrics), ...
     demoPresentation.page("Training time", [1 1], @(ax) demoPresentation.methodBars(ax, times, ...
-    "Median in-memory fit (ms)", [], scopes), ...
+    "Median in-memory fit (ms)", [], scopes, [], methods), ...
     "Fit time per in-memory run | " + info.Benchmark.NumRepeats + " repeats | " + info.Benchmark.WarmupRuns + " warm-ups")];
 pages = demoPresentation.withProvenance(pages, "Final full-training models", note);
 if isempty(independent) || independent.Status ~= "complete"
@@ -30,11 +31,11 @@ if isempty(independent) || independent.Status ~= "complete"
         "Unavailable — no compatible completed independent evaluation is selected.");
 else
     measured = [independent.Summary.ClassifierBatchMs, independent.Summary.PipelineBatchMs];
-    [stage, evaluation] = demoPresentation.independentProvenance( ...
-        independent.OfficialEvaluation, independent.NumEvaluationSamples, ...
-        independent.Records(1).EvaluationStage == "retrospective-validation");
+    stage = independent.Context;
+    evaluation = independent.NumEvaluationSamples + " evaluated images | frozen final models";
     pages(end+1) = demoPresentation.page("Frozen-model inference", [1 1], ...
-        @(ax) demoPresentation.methodBars(ax, measured, "Median in-memory batch inference (ms)", [], scopes), ...
+        @(ax) demoPresentation.methodBars(ax, measured, "Median in-memory batch inference (ms)", [], scopes, ...
+        [], [independent.Records.Method]), ...
         evaluation + " | one in-memory batch.");
     pages(end) = demoPresentation.withProvenance(pages(end), stage, note);
 end
@@ -55,8 +56,8 @@ pages(end+1) = demoPresentation.page("Training provenance", [0 0], [], [note; ..
     "Model manifest SHA-256: " + info.ManifestSHA256; "Local bundle: " + info.OutputDirectory]);
 
     function drawSizes(ax)
-        demoPresentation.methodBars(ax(1), stats.NumFeatures, "Feature dimensions");
-        demoPresentation.methodBars(ax(2), parameters, "Fitted parameters", [], ["Classifier", "Combined"]);
-        demoPresentation.methodBars(ax(3), sizeKiB, "Model file size (KiB)");
+        demoPresentation.methodBars(ax(1), stats.NumFeatures, "Feature dimensions", [], [], [], methods);
+        demoPresentation.methodBars(ax(2), parameters, "Fitted parameters", [], ["Classifier", "Combined"], [], methods);
+        demoPresentation.methodBars(ax(3), sizeKiB, "Model file size (KiB)", [], [], [], methods);
     end
 end

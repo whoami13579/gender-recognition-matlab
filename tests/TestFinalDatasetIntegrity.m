@@ -54,7 +54,9 @@ classdef TestFinalDatasetIntegrity < matlab.unittest.TestCase
             official.ImagesPerSubjectValues = 2;
             finalInternal.checkDatasetProfile(official, "training", false);
             report.ClassCounts = [2 0];
-            testCase.verifyError(@() finalInternal.checkDatasetProfile(report, "retrospective-validation", false), ...
+            finalInternal.checkDatasetProfile(report, "retrospective-validation", false);
+            finalInternal.checkDatasetProfile(report, "general-evaluation", false);
+            testCase.verifyError(@() finalInternal.checkDatasetProfile(report, "testing", false), ...
                 'genderRecognition:UnexpectedDatasetProfile');
             imwrite(pixels, fullfile(testing, "woman_1_1.png"));
             [~, changed, info] = finalInternal.loadImages(testing);

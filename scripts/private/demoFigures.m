@@ -59,7 +59,7 @@ if hasBaseline && hasNested
     end
 end
 if hasAttempt
-    plotIndependentTestRun(independent.OutputDirectory, fullfile(staging, "independent"));
+    exportTestingRun(independent.OutputDirectory, fullfile(staging, "independent"));
     if options.ShowFigures
         preview = [preview, chartPages(demoPresentation.evaluationPages(independent, "independent"), "Independent")];
     end

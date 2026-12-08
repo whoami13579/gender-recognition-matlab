@@ -1,7 +1,11 @@
 function checkDatasetProfile(report, stage, synthetic)
+if any(stage == ["general-evaluation", "retrospective-validation"])
+    assert(sum(report.ClassCounts) > 0, 'genderRecognition:EmptyDataset', 'The testing dataset is empty.');
+    return
+end
 assert(all(report.ClassCounts > 0), 'genderRecognition:UnexpectedDatasetProfile', ...
     'Both classes must be present in the %s dataset.', stage);
-if synthetic || stage == "retrospective-validation"
+if synthetic
     return
 end
 if stage == "training"

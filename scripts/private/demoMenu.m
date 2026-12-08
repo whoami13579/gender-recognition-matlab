@@ -105,7 +105,8 @@ end
             return
         end
         modelChoices = sets(3, selected);
-        finalStatus = stageStatus(3, modelChoices, "Ready (4/4)");
+        count = numel(pipelineMethods());
+        finalStatus = stageStatus(3, modelChoices, "Ready (" + count + "/" + count + ")");
         independentStatus = "Pending";
         if size(modelChoices, 1) == 1
             [attempts, rejected] = availableAttempts(catalog{3}(modelChoices(1, 3)));
@@ -216,10 +217,10 @@ end
                     otherwise
                         output.Independent = independent(model, choice == 12, false);
                         if choice == 11 || output.Independent.Status ~= "complete"
-                            showIndependentStatus(output.Independent, "4/4 verified", true);
-                        else
-                            showDemoPages(output.Independent.Context, ...
-                                demoPresentation.evaluationPages(output.Independent, "independent"), options);
+                            showIndependentStatus(output.Independent, numel(model.Value.Pipelines) + "/" + ...
+                                numel(pipelineMethods()) + " verified", true);
+                        elseif options.ShowFigures
+                            demoPresentation.showTestingDashboard(output.Independent.OutputDirectory, options.OutputDirectory);
                         end
                 end
                 select(3, model.Path);
@@ -279,6 +280,7 @@ end
         pinned(pinned ~= "" & ~isfolder(pinned)) = "";
         selected(selected ~= "" & ~isfolder(selected)) = "";
         last = struct();
+        delete(findall(groot, 'Type', 'figure', 'Tag', 'gender-recognition-testing-dashboard'));
     end
 
     function output = runCV(stage)
@@ -425,22 +427,11 @@ end
             error('genderRecognition:DemoIndependentMismatch', ...
                 'The explicitly selected independent attempt could not be used. %s', rejected);
         end
-        if evaluate && (~explicit || string(attempts.Value.Status) == "complete")
-            canRun = startsWith(testing, "Available") && ~model.Value.Info.TrainingIntegrityDefect && ...
-                ~samePath(options.TestingPath, model.Value.Info.TrainingPath) && ~explicit;
-            if ~canRun && isempty(attempts)
-                fprintf('Check TestingPath (%s) and the training integrity audit before using option 12.\n', options.TestingPath);
-            elseif ~confirm("Evaluate the configured independent dataset with the four frozen models.", ...
-                    ~isempty(attempts), canRun)
-                run = run_independent_testing(model.Path, options.TestingPath, GeneratePlots=false, ...
-                    OutputDirectory=fullfile(options.OutputDirectory, "independent-test"), ...
-                    Progress=@(message) fprintf('%s\n', message));
-                assert(run.Status == "complete", 'genderRecognition:DemoIndependentFailed', ...
-                    'Independent testing %s. %s [%s] Local attempt: %s', ...
-                    run.Status, run.Reason, run.ErrorID, run.OutputDirectory);
-                current.IndependentAttempt = run.OutputDirectory;
-                source = "new";
-            end
+        if evaluate && ~explicit
+            [current.IndependentAttempt, source] = testingEvaluation(model);
+        elseif optional && ~explicit && ~isempty(attempts) && isfolder(options.TestingPath)
+            audit = demoTestingAudit(model.Value.Info, options.TestingPath);
+            attempts = attempts(arrayfun(@(entry) matchesTestingDataset(entry.Value, entry.Path, audit), attempts));
         end
         if current.IndependentAttempt == "" && ~isempty(attempts)
             idx = pick(attempts, names(4), optional);
@@ -464,6 +455,60 @@ end
         elseif rejected ~= ""
             fprintf('Saved attempt status: %s\n', rejected);
         end
+    end
+
+    function [directory, source] = testingEvaluation(model)
+        info = model.Value.Info;
+        fprintf('\nTesting Dataset\nChecking image integrity against the frozen training bundle...\n');
+        audit = demoTestingAudit(info, options.TestingPath);
+        fprintf(['Directory: %s\nTotal images: %d\nMale images: %d\nFemale images: %d\n' ...
+            'Dataset integrity: %s\nTraining/testing overlap: %s\nOfficial eligibility: %s\n' ...
+            'Available final models: %d/%d verified\n'], ...
+            audit.TestingPath, audit.NumImages, audit.ClassCounts, audit.Status, audit.OverlapStatus, ...
+            audit.OfficialEligibilityReason, numel(model.Value.Pipelines), numel(pipelineMethods()));
+        if audit.Reason ~= ""
+            fprintf('%s\n', audit.Reason);
+        end
+        saved = availableAttempts(model, true);
+        fprintf(['\nEvaluation Mode\n1. Official independent testing\n2. General evaluation\n' ...
+            '3. Retrospective validation\n']);
+        if ~isempty(saved)
+            fprintf('4. Browse saved evaluations (including historical or offline datasets)\n');
+        end
+        fprintf('0. Return to main menu\n');
+        modeChoice = readChoice('Evaluation mode: ', 3 + ~isempty(saved));
+        source = "saved";
+        if modeChoice == 0
+            cancel();
+        elseif modeChoice == 4
+            directory = saved(pick(saved, "saved testing", false)).Path;
+            return
+        end
+        modes = ["official", "general", "retrospective"];
+        mode = modes(modeChoice);
+        [~, context, folder] = finalInternal.testScope(mode, info.Synthetic);
+        assert(audit.Status == "passed", 'genderRecognition:DemoIndependentFailed', ...
+            '%s %s. %s [%s]', context, audit.Status, audit.Reason, audit.ErrorID);
+        if mode == "official"
+            finalInternal.checkDatasetProfile(audit, "testing", info.Synthetic);
+        elseif mode == "retrospective"
+            fprintf('Retrospective validation is for a historical dataset explicitly selected by the operator.\n');
+        end
+        matches = arrayfun(@(entry) string(entry.Value.EvaluationMode) == mode && ...
+            matchesTestingDataset(entry.Value, entry.Path, audit), saved);
+        candidates = saved(matches);
+        if confirm("Evaluate using " + context + " and the verified frozen models.", ~isempty(candidates), true)
+            directory = candidates(pick(candidates, context, false)).Path;
+            return
+        end
+        run = run_independent_testing(model.Path, options.TestingPath, GeneratePlots=false, ...
+            EvaluationMode=mode, OutputDirectory=fullfile(options.OutputDirectory, folder), ...
+            ExpectedDatasetSHA256=audit.DecodedSHA256, ExpectedManifestSHA256=info.ManifestSHA256, ...
+            Progress=@(message) fprintf('%s\n', message));
+        assert(run.Status == "complete", 'genderRecognition:DemoIndependentFailed', ...
+            '%s %s. %s [%s] Local attempt: %s', context, run.Status, run.Reason, run.ErrorID, run.OutputDirectory);
+        directory = run.OutputDirectory;
+        source = "new";
     end
 
     function showIndependentStatus(output, models, hasModels)
@@ -499,7 +544,10 @@ end
         output = struct('Context', context, 'Status', lower(status), 'OutputDirectory', "", 'Records', struct([]));
     end
 
-    function [attempts, rejected, explicit] = availableAttempts(model)
+    function [attempts, rejected, explicit] = availableAttempts(model, browse)
+        if nargin < 2
+            browse = false;
+        end
         entries = demoCatalog(options, pinned, cache, model);
         attempts = entries([]);
         rejected = "";
@@ -513,18 +561,18 @@ end
             end
             metadata = entry.Value;
             if explicit || (string(metadata.Status) == "complete" && ...
-                    (testing == "Unavailable" || samePath(finalInternal.resolvePath(string(metadata.TestingPath)), ...
+                    (browse || testing == "Unavailable" || samePath(finalInternal.resolvePath(string(metadata.TestingPath)), ...
                     options.TestingPath)))
                 attempts(end + 1) = entry; %#ok<AGROW>
             end
         end
-        if selected(4) ~= "" && ~isempty(attempts) && any([attempts.Path] == selected(4))
+        if ~browse && selected(4) ~= "" && ~isempty(attempts) && any([attempts.Path] == selected(4))
             attempts = attempts([attempts.Path] == selected(4));
         end
     end
 
     function output = figures()
-        fprintf(['1. Baseline CV\n2. Nested CV\n3. Both compatible CV runs\n4. Saved independent testing\n' ...
+        fprintf(['1. Baseline CV\n2. Nested CV\n3. Both compatible CV runs\n4. Saved testing figures and results\n' ...
             '5. Feature extraction and final models\n6. Training inventory and partition from saved CV\n0. Cancel\n']);
         mode = readChoice('Which figures? ', 6);
         if mode == 0
@@ -538,7 +586,7 @@ end
         if mode == 4
             rows = chooseSet(3, sets(3, selected));
             model = catalog{3}(rows(3));
-            attempts = availableAttempts(model);
+            attempts = availableAttempts(model, true);
             if ~isempty(attempts)
                 attempts = attempts(arrayfun(@(entry) string(entry.Value.Status) == "complete", attempts));
             end

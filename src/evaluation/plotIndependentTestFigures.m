@@ -1,22 +1,21 @@
 function plotIndependentTestFigures(records, comparison, directory, synthetic)
-%PLOTINDEPENDENTTESTFIGURES Plot four saved method records and optional CV summaries.
-methods = ["pca-bayes", "lda-bayes", "pca-mlp", "lda-mlp"];
-assert(isequal([records.Method], methods), ...
-    'genderRecognition:FinalArtifactInvalid', 'Expected all four method records in order.');
-names = ["PCA + Bayes", "LDA + Bayes", "PCA + MLP", "LDA + MLP"];
-retrospective = records(1).EvaluationStage == "retrospective-validation";
-official = ~synthetic && ~retrospective;
-[tag, ~] = demoPresentation.independentProvenance(official, records(1).NumEvaluationSamples, retrospective);
+%PLOTINDEPENDENTTESTFIGURES Plot saved testing records and optional CV summaries.
+style = demoPresentation.style([records.Method]);
+names = style.ShortNames;
+stage = records(1).EvaluationStage;
+mode = "official";
+if stage == "retrospective-validation"
+    mode = "retrospective";
+elseif stage == "general-evaluation"
+    mode = "general";
+end
+[~, tag] = finalInternal.testScope(mode, synthetic);
 [ok, message] = mkdir(directory);
 assert(ok, 'genderRecognition:FinalExportFailed', '%s', message);
-run = struct('Status', "complete", 'Records', records, 'Summary', demoPresentation.independentSummary(records), ...
-    'Context', tag, 'OfficialEvaluation', official, ...
-    'NumEvaluationSamples', records(1).NumEvaluationSamples, 'CompletedUTC', "", ...
-    'TestingPath', "", 'TrainingRevision', "", 'OutputDirectory', "");
-pages = demoPresentation.evaluationPages(run, "independent");
+pages = demoPresentation.testingPages(records, tag, struct('Synthetic', synthetic));
 pageNames = ["accuracy-auc", "test-roc", "confusion-matrices", "inference-time"];
 for k = 1:numel(pageNames)
-    demoPresentation.exportPage(pages(k), directory, pageNames(k));
+    demoPresentation.exportPage(pages(k+1), directory, pageNames(k));
 end
 
 fig = newFigure([1260 485]);
@@ -38,7 +37,8 @@ demoPresentation.chartHeading(layout, tag + " - Computational cost", ...
 saveCVFigure(fig, directory, "computational-cost");
 clear cleanup
 
-if isempty(comparison.Baseline.MeanAccuracy) || isempty(comparison.Nested.MeanAccuracy)
+if mode == "general" || numel(comparison.Baseline.MeanAccuracy) ~= numel(records) || ...
+        numel(comparison.Nested.MeanAccuracy) ~= numel(records)
     return
 end
 fig = newFigure([1100 520]);
@@ -55,7 +55,7 @@ legend(ax, ["Fixed baseline CV mean", "Nested outer CV mean", tag], 'Location', 
 scope = "Course-profile training dataset";
 if synthetic
     scope = "Synthetic fixture training dataset";
-elseif retrospective
+elseif mode == "retrospective"
     scope = "Training dataset";
 end
 demoPresentation.chartHeading(layout, "Outer CV vs " + lower(tag), ...
@@ -95,6 +95,10 @@ legend(ax, scopes, 'Location', 'southoutside');
 end
 
 function drawBars(ax, names, values, colors)
+if isscalar(names) && size(values, 2) > 1
+    values(2, :) = NaN;
+    xlim(ax, [0.45 1.55]);
+end
 bars = bar(ax, values, 'EdgeColor', 'none');
 for k = 1:numel(bars)
     bars(k).FaceColor = colors(k, :);

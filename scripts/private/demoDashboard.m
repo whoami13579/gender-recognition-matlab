@@ -9,6 +9,10 @@ try
     tabs = uitabgroup(frame);
     labels = ["Overview", "Feature Extraction", "Baseline Cross-Validation", ...
         "Nested Cross-Validation", "Final Models", "Single Image Prediction", "Independent Testing"];
+    if demo.Independent.Status == "complete" && ~demo.Independent.OfficialEvaluation && ...
+            demo.Independent.Metadata.EvaluationMode ~= "official"
+        labels(7) = demo.Independent.Context;
+    end
     for k = 1:numel(labels)
         tab(k) = uitab(tabs, 'Title', labels(k)); %#ok<AGROW>
     end

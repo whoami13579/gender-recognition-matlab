@@ -14,7 +14,8 @@ else
     [info, pipelines] = demoModels(options);
     verifyDemoArtifacts(empty, empty, info, training, false);
     value = struct('Info', info, 'Pipelines', pipelines);
-    detail = "verified 4/4 | source commit " + info.Revision + " | " + info.CompletedUTC;
+    detail = "verified " + numel(pipelines) + "/" + numel(pipelineMethods()) + ...
+        " | source commit " + info.Revision + " | " + info.CompletedUTC;
     return
 end
 partition = value.Partition;

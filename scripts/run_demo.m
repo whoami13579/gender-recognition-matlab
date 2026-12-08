@@ -13,6 +13,8 @@ arguments
     options.CVMode (1,1) string {mustBeMember(options.CVMode, ["both", "baseline", "nested"])} = "both"
     options.FinalRun (1,1) string = ""
     options.IndependentAttempt (1,1) string = ""
+    options.EvaluationMode (1,1) string {mustBeMember(options.EvaluationMode, ["official", "general", "retrospective"])} = "official"
+    options.ForceEvaluation (1,1) logical = false
     options.OutputDirectory (1,1) string = "results/demo"
     options.ImagePath (1,1) string = ""
     options.ImageKind (1,1) string {mustBeMember(options.ImageKind, ["local", "training"])} = "local"
@@ -126,7 +128,11 @@ switch action
         [demo.Final, pipelines] = demoModels(options);
         showDemoModels(demo.Final, pipelines, false, options.Verbosity);
         demo.Independent = demoIndependent(demo.Final, options, action == "independent");
-        showDemoPages(demo.Independent.Context, demoPresentation.evaluationPages(demo.Independent, "independent"), options);
+        if action == "independent" && options.ShowFigures && demo.Independent.Status == "complete"
+            demoPresentation.showTestingDashboard(demo.Independent.OutputDirectory, options.OutputDirectory);
+        else
+            showDemoPages(demo.Independent.Context, demoPresentation.evaluationPages(demo.Independent, "independent"), options);
+        end
     case "figures"
         demo.FigureDirectory = demoFigures(options);
 end

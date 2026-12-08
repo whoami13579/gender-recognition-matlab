@@ -89,7 +89,7 @@ if present
         catch cause
             entry.State = "Invalid";
             if any(string(cause.identifier) == ["genderRecognition:DemoArtifactMismatch", ...
-                    "genderRecognition:DemoDataScope"])
+                    "genderRecognition:DemoDataScope", "genderRecognition:DemoIndependentMismatch"])
                 entry.State = "Incompatible";
             elseif strcmp(cause.identifier, 'genderRecognition:DemoIncompleteRun')
                 entry.State = "Incomplete";
@@ -105,23 +105,25 @@ cache(key) = entry;
 end
 
 function rows = independentAttempts(options, explicit, cache, final)
-parents = [fullfile(final.Path, "independent-test"), fullfile(options.OutputDirectory, "independent-test")];
+folders = ["independent-test", "general-evaluation", "retrospective-validation"];
+parents = [fullfile(final.Path, folders), fullfile(options.OutputDirectory, folders)];
 if options.DiscoverDefaultRuns
-    parents(end+1) = finalInternal.resolvePath("results/demo/independent-test");
+    parents = [parents, fullfile(finalInternal.resolvePath("results/demo"), folders)];
 end
 paths = demoRunPaths(explicit, parents, "attempt-*");
 rows = repmat(emptyEntry(), 1, numel(paths));
 for k = 1:numel(paths)
     path = paths(k);
     key = "attempt|" + path + "|" + final.Value.Info.ManifestSHA256;
-    rows(k) = cached(cache, key, path, ["test-metadata.json", "evaluation-results.json"], ...
+    rows(k) = cached(cache, key, path, ["*.json", "predictions.mat"], ...
         @() loadAttempt(path, final.Value.Info), explicit ~= "");
 end
 end
 
 function [metadata, detail] = loadAttempt(path, info)
 [metadata, ~] = demoTestAttempt(path, info);
-detail = string(metadata.Status) + " | source commit " + string(metadata.TrainingRevision) + ...
+[~, scope] = finalInternal.testScope(string(metadata.EvaluationMode), metadata.Synthetic);
+detail = scope + " | " + string(metadata.Status) + " | source commit " + string(metadata.TrainingRevision) + ...
     " | " + string(metadata.CompletedUTC) + " | dataset " + string(metadata.TestingPath);
 end
 
@@ -136,10 +138,8 @@ elseif isfolder(options.TestingPath)
     try
         assert(~isempty(files) && ~any([files.isdir]), 'Expected a flat, nonempty PNG directory.');
         labels = arrayfun(@(file) parseImageFilename(file.name), files);
-        assert(any(labels == 0) && any(labels == 1) && ...
-            (options.Synthetic || isequal([nnz(labels == 0), nnz(labels == 1)], [50, 50])), ...
-            'The image inventory differs from the expected test profile.');
-        status = "Available (" + numel(files) + " files, not verified)";
+        status = "Available (" + numel(files) + " files, not verified) | " + ...
+            nnz(labels == 0) + " male / " + nnz(labels == 1) + " female";
     catch cause
         status = "Invalid (" + cause.message + ")";
     end

@@ -1,6 +1,7 @@
 function showDemoModels(info, pipelines, displayResults, verbosity)
 if verbosity == "summary"
-    fprintf('%s | 4/4 verified | %d training images\n', info.Context, info.NumTrainingSamples);
+    fprintf('%s | %d/%d verified | %d training images\n', ...
+        info.Context, numel(pipelines), numel(pipelineMethods()), info.NumTrainingSamples);
     return
 end
 fprintf('\n%s | verified | revision %s | trained %s | %d images\nLocal bundle: %s\n', ...

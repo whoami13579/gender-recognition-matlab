@@ -20,6 +20,143 @@ classdef TestFinalWorkflow < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function evaluatesArbitraryAndSingleClassBatches(testCase)
+            for n = [1 10 50 100 200 1001]
+                path = fullfile(testCase.Work, "arbitrary-" + n);
+                positives = floor(n/5);
+                writeTestingFixture(path, n, positives);
+                run = run_independent_testing(testCase.Run.OutputDirectory, path, ...
+                    EvaluationMode="general", GeneratePlots=false);
+                testCase.assertEqual(run.Status, "complete", run.Reason);
+                [records, metadata, dataset] = loadIndependentTestRun(run.OutputDirectory);
+                testCase.verifyEqual(metadata.BatchSize, n);
+                testCase.verifyFalse(metadata.OfficialEvaluation);
+                testCase.verifyEqual(string(metadata.EvaluationMode), "general");
+                testCase.verifyEqual([records.EvaluationStage], repmat("general-evaluation", 1, numel(records)));
+                testCase.verifyEqual(dataset.Integrity.ClassCounts(:), [n-positives; positives]);
+                testCase.verifyEqual(dataset.Integrity.NumInvalidEntries, 0);
+                testCase.verifyEqual(height(dataset.Samples), n);
+                csv = readtable(fullfile(run.OutputDirectory, "individual-predictions.csv"), VariableNamingRule="preserve");
+                testCase.verifyEqual(height(csv), n);
+                for record = records.'
+                    testCase.verifyEqual(sum(record.ConfusionMatrix, 'all'), n);
+                    testCase.verifyEqual(record.ROC.Valid, positives > 0);
+                    if positives == 0
+                        testCase.verifyTrue(isnan(record.AUC));
+                        testCase.verifyEqual(record.ROC.Status, "MissingPositiveClass");
+                        testCase.verifyEmpty(record.ROC.FPR);
+                    end
+                end
+            end
+        end
+
+        function rejectsEmptyAndReportsMultipleInvalidEntries(testCase)
+            path = fullfile(testCase.Work, "empty-test");
+            mkdir(path);
+            run = run_independent_testing(testCase.Run.OutputDirectory, path, ...
+                EvaluationMode="general", GeneratePlots=false);
+            testCase.verifyEqual(run.ErrorID, "genderRecognition:EmptyDataset");
+            testCase.verifyEmpty(run.Records);
+            writelines("corrupt image", fullfile(path, "man_1_1.png"));
+            imwrite(uint8(magic(8)), fullfile(path, "missing_label.png"));
+            run = run_independent_testing(testCase.Run.OutputDirectory, path, ...
+                EvaluationMode="general", GeneratePlots=false);
+            testCase.verifyEqual(run.Status, "incomplete");
+            testCase.verifyEmpty(run.Records);
+            testCase.verifyTrue(all(contains(run.Reason, "man_1_1.png") & contains(run.Reason, "missing_label.png")));
+            integrity = readJSON(run.OutputDirectory, "dataset-integrity.json");
+            testCase.verifyEqual(integrity.NumInvalidEntries, 2);
+            testCase.verifyEqual(integrity.NumImages, 2);
+        end
+
+        function refusesChangedDatasetAndCorruptSavedPredictions(testCase)
+            path = fullfile(testCase.Work, "changed-holdout");
+            writeTestingFixture(path, 2, 1);
+            bundle = testCase.Run.OutputDirectory;
+            initial = run_independent_testing(bundle, path, EvaluationMode="general", GeneratePlots=false);
+            testCase.assertEqual(initial.Status, "complete", initial.Reason);
+            [~, metadata] = loadIndependentTestRun(initial.OutputDirectory);
+            imwrite(uint8(magic(8)), fullfile(path, "man_1_1.png"));
+            changed = run_independent_testing(bundle, path, EvaluationMode="general", ...
+                GeneratePlots=false, ExpectedDatasetSHA256=metadata.DatasetSHA256);
+            testCase.verifyEqual(changed.ErrorID, "genderRecognition:TestingDatasetChanged");
+            testCase.verifyEmpty(changed.Records);
+            fresh = run_independent_testing(bundle, path, EvaluationMode="general", GeneratePlots=false);
+            testCase.assertEqual(fresh.Status, "complete", fresh.Reason);
+            [~, updated] = loadIndependentTestRun(fresh.OutputDirectory);
+            testCase.verifyNotEqual(updated.DatasetSHA256, metadata.DatasetSHA256);
+            testCase.verifyNotEqual(fresh.OutputDirectory, initial.OutputDirectory);
+            writelines("tampered", fullfile(fresh.OutputDirectory, "predictions.mat"));
+            testCase.verifyError(@() loadIndependentTestRun(fresh.OutputDirectory), 'genderRecognition:FinalArtifactInvalid');
+            loadIndependentTestRun(initial.OutputDirectory);
+        end
+
+        function exportsAndRestoresOfflineTestingArtifacts(testCase)
+            testing = fullfile(testCase.Work, "export-holdout");
+            output = fullfile(testCase.Work, "managed-testing");
+            writeTestingFixture(testing, 1, 1);
+            run = run_independent_testing(testCase.Run.OutputDirectory, testing, EvaluationMode="retrospective", ...
+                OutputDirectory=fullfile(output, "retrospective-validation"), GeneratePlots=false);
+            testCase.assertEqual(run.Status, "complete", run.Reason);
+            movefile(testing, testing + "-offline");
+            [records, metadata, dataset] = loadIndependentTestRun(run.OutputDirectory);
+            roc = [records.ROC];
+            testCase.verifyFalse(any([roc.Valid]));
+            testCase.verifyEqual(records(1).ROC.Status, "MissingNegativeClass");
+            testCase.verifyEqual(string(metadata.EvaluationMode), "retrospective");
+            testCase.verifyEqual(dataset.Samples.Filename, "woman_1_1.png");
+            figures = fullfile(output, "figures-testing", "independent");
+            exportTestingRun(run.OutputDirectory, figures);
+            for name = ["test-roc.png", "accuracy-auc.pdf", "individual-predictions.csv", ...
+                    "evaluation-summary.csv", "test-metadata.json", "evaluation-results.json"]
+                testCase.verifyTrue(isfile(fullfile(figures, name)), name);
+            end
+            archived = reset_results("archive", OutputDirectory=output, Confirmation="ARCHIVE");
+            testCase.verifyTrue(archived.Changed);
+            testCase.verifyFalse(isfolder(run.OutputDirectory));
+            [~, name] = fileparts(archived.Archive);
+            restored = reset_results("restore", OutputDirectory=output, Archive=name, Confirmation="RESTORE");
+            testCase.verifyTrue(restored.Changed);
+            [~, ~, recovered] = loadIndependentTestRun(run.OutputDirectory);
+            testCase.verifyEqual(recovered.Predictions, dataset.Predictions);
+        end
+
+        function legacyAttemptStillLoadsOffline(testCase)
+            bundle = testCase.Run.OutputDirectory;
+            run = run_independent_testing(bundle, testCase.Testing, GeneratePlots=false);
+            testCase.assertEqual(run.Status, "complete", run.Reason);
+            directory = fullfile(testCase.Work, "legacy-attempt");
+            copyfile(run.OutputDirectory, directory);
+            metadata = readJSON(directory, "test-metadata.json");
+            metadata.SchemaVersion = 1;
+            metadata = rmfield(metadata, {'ArtifactSHA256', 'Methods', 'DatasetSHA256', 'EvaluationMode'});
+            writelines(jsonencode(metadata), fullfile(directory, "test-metadata.json"));
+            path = fullfile(directory, "predictions.mat");
+            saved = load(path, 'predictions');
+            save(path, '-struct', 'saved');
+            [records, legacy, data] = loadIndependentTestRun(directory);
+            testCase.verifyEqual(legacy.EvaluationMode, 'official');
+            testCase.verifyEqual([records.Method], [run.Records.Method]);
+            testCase.verifyEmpty(data.Samples);
+            testCase.verifyEqual(data.Predictions, saved.predictions);
+        end
+
+        function rendersVariableMethodCounts(testCase)
+            run = run_independent_testing(testCase.Run.OutputDirectory, testCase.Testing, GeneratePlots=false);
+            testCase.assertEqual(run.Status, "complete", run.Reason);
+            for count = [1 3]
+                pages = demoPresentation.testingPages(run.Records(1:count), "Synthetic fixture");
+                testCase.verifyEqual(height(pages(1).Table), count);
+                testCase.verifyEqual(height(pages(4).Table), count);
+                testCase.verifyGreaterThanOrEqual(prod(pages(4).Shape), count);
+                dataset = load(fullfile(run.OutputDirectory, "predictions.mat"));
+                rows = testingPredictionTable(dataset.predictions(1:count), dataset.samples.Filename);
+                testCase.verifyEqual(width(rows), 4 + 3*count);
+                demoPresentation.exportPage(pages(5), testCase.Work, "timing-" + count);
+                testCase.verifyTrue(isfile(fullfile(testCase.Work, "timing-" + count + ".pdf")));
+            end
+        end
+
         function allMethodsUseCompleteDataset(testCase)
             run = testCase.Run;
             testCase.verifyEqual(run.Status, "complete");
@@ -265,5 +402,18 @@ for label = 0:1
         pixels(1:4, 1:4) = pixels(1:4, 1:4) + uint8(50 * label);
         imwrite(pixels, fullfile(path, sprintf('%s_%02d_01.png', classes(label + 1), subject)));
     end
+end
+end
+
+function writeTestingFixture(path, count, positives)
+mkdir(path);
+stream = RandStream('mt19937ar', 'Seed', 403 + count);
+for k = 1:count
+    label = "man";
+    if k > count - positives
+        label = "woman";
+    end
+    pixels = uint8(randi(stream, [0 255], 12, 14));
+    imwrite(pixels, fullfile(path, label + "_" + k + "_1.png"));
 end
 end

@@ -19,6 +19,7 @@ restoreNextPlot = onCleanup(@() set(ax, 'NextPlot', previousNextPlot));
 hold(ax, 'on');
 plot(ax, [0 1], [0 1], 'k--', 'DisplayName', 'Random ranking');
 s = demoPresentation.style();
+registry = demoPresentation.style(pipelineMethods());
 for idx = 1:numel(results)
     result = results(idx);
     if ~result.ROC.Valid
@@ -29,22 +30,20 @@ for idx = 1:numel(results)
     if result.EvaluationStage == "cross-validation"
         name = name + " fold " + result.FoldNumber;
     end
-    method = find(s.Methods == result.Method, 1);
-    if isempty(method)
-        method = mod(idx - 1, numel(s.Lines)) + 1;
-    elseif presentationNames
-        name = s.ShortNames(method);
+    method = registry.Methods == result.Method;
+    if presentationNames
+        name = registry.ShortNames(method);
         if result.EvaluationStage == "cross-validation"
             name = name + " fold " + result.FoldNumber;
         end
     end
-    styleIndex = method;
+    style = registry.Lines(method);
     if result.EvaluationStage == "cross-validation"
         styleIndex = mod(result.FoldNumber - 1, numel(s.Lines)) + 1;
+        style = s.Lines(styleIndex);
     end
-    style = s.Lines(styleIndex);
     plot(ax, result.ROC.FPR, result.ROC.TPR, 'LineStyle', style, 'LineWidth', 1.5, ...
-        'Color', s.Colors(method, :), 'DisplayName', sprintf('%s (AUC %.3f)', name, result.AUC));
+        'Color', registry.Colors(method, :), 'DisplayName', sprintf('%s (AUC %.3f)', name, result.AUC));
 end
 xlim(ax, [0 1]);
 ylim(ax, [0 1]);
