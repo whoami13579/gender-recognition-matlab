@@ -60,7 +60,7 @@ run_demo;
 - **First experiment** — Choose **5 → 6 → 8 → 14**. Confirm the start of each new computation. Baseline and nested CV can run independently. Option 8 needs the training dataset and compatible baseline and nested runs with the saved training-only recommendations. Options 1–4 are optional analyses. Option 7 can inspect baseline, nested, or a compatible pair.
 - **Later presentations** — Choose **14**. On the desktop, the verified selection opens in one resizable dashboard. Use each tab's chart selector to switch views. Running option 14 again refreshes the dashboard from the selected artifacts and closes the previous dashboard. Closing the dashboard leaves the Command Window menu available.
 - **Local image** — Choose **10** or **Select Image** in the dashboard. The desktop shows the original and the preprocessing used by the first model, plus four labels, raw scores and score types. You can select another image in the dashboard after cancelling or encountering a read error. In the text menu, enter a path or press Enter to cancel when the graphical picker is unavailable.
-- **Independent testing** — Choose **11** to see the status or saved results for the verified models. Choose **12** to reuse a compatible completed evaluation or confirm a new one when the official holdout becomes available. With the holdout unavailable, CV and model demonstration still work, and unavailable independent metrics remain pending.
+- **Testing** — Choose **11** for dataset and saved evaluation status. Choose **12** to validate a batch, select an evaluation mode, and open the Testing Dashboard. Choose **13 → 4** to export a saved testing attempt.
 
 ### Charts by menu option
 
@@ -77,8 +77,8 @@ run_demo;
 | 9 | Frozen settings, verification and provenance, plus model complexity and fit views. |
 | 10 | Original and preprocessed image, four labels, raw scores and score types. |
 | 11 | Model, holdout and attempt status with the next action. The holdout check uses filenames. |
-| 12 | Official or fixture test metrics, ROC, four count matrices, inference timings and evaluation provenance. |
-| 13 | Grouped chart selection, preview, and export to a new local PNG/PDF directory. |
+| 12 | The seven-tab Testing Dashboard for official, general, or retrospective results, including per-image predictions. |
+| 13 | Grouped chart selection and PNG/PDF export, with testing CSV and JSON exports for a saved attempt. |
 | 14 | The seven-tab dashboard using the selected verified artifacts. |
 
 ### Complete Demonstration
@@ -91,7 +91,7 @@ run_demo;
 | Nested Cross-Validation | Outer metrics, compatible baseline comparison, inner candidate results and selections, and separate full-training recommendations. |
 | Final Models | Complexity, size, fit time, frozen configurations and provenance. Frozen-model inference requires a compatible completed evaluation. |
 | Single Image Prediction | Choose a local image. Read the four predictions, Bayes log-posterior odds or MLP logits, and the source context. |
-| Independent Testing | Completed official or synthetic evaluation charts, or the status and next step when results are pending or unavailable. |
+| Testing results | The selected official, general, retrospective, or synthetic evaluation charts and provenance, or the pending status. |
 
 Use **Export PNG and PDF** to export the current chart. Option **13** exports the selected stage and opens one preview in desktop mode. Each export creates a `figures-*` directory under `OutputDirectory`, which defaults to `results/demo`. Batch export remains available with `run_demo("figures", ShowFigures=false, FoldROC=true, ...)`.
 
@@ -149,42 +149,43 @@ Timings are in milliseconds. CV shows the mean of the fold medians with a 40-ima
 
 The image view describes original and processed dimensions, feature counts, all labels and all scores. Male is 0 and female is 1, the positive class. A strictly positive score predicts 1. A zero score predicts 0. Bayes returns log-posterior odds and MLP returns logits, on different scales. The program predicts course labels. Facial appearance cannot establish gender identity. Keep the input, predictions and scores local.
 
-## Independent testing and fallback
+## Testing Dashboard
 
-The menu lists compatible attempts by number when selection is needed. It checks the frozen bundle and canonical testing path, including case-insensitive matching on Windows. When the configured holdout is absent, a saved evaluation for the bundle can still be viewed with its recorded path. A path match identifies the stored location. Choose a new evaluation through option 12 to validate a newly supplied dataset.
+Place a flat batch of grayscale or RGB PNGs without transparency in the ignored `test/` directory. Use `man_<person>_<image>.png` or `woman_<person>_<image>.png` with numeric IDs. To point at another local directory, pass `TestingPath` when starting the demo. Run `setup; run_demo;` and choose **12** after selecting a verified final model bundle. MATLAB inventories and validates the images, shows class counts and overlap status, and asks for a mode.
 
-For batch actions `independent-status` and `independent`, set `IndependentAttempt` when several completed attempts match. If there are completed attempts at other paths and none match the configured path, these batch actions report `DemoTestingPathMismatch`.
+| Mode | When to use it |
+| --- | --- |
+| **1. Official independent testing** | Use the course-issued holdout. The course profile requires exactly 50 images per class, and the integrity and frozen bundle checks must pass. |
+| **2. General evaluation** | Use any nonempty valid batch, including imbalanced and single-class batches. |
+| **3. Retrospective validation** | Use a historical dataset with compatible frozen models trained on separate data. The result carries the retrospective scope. |
 
-For explicit saved-result viewing, use `run_demo("independent-status", FinalRun=finalDir, IndependentAttempt=attempt, ShowFigures=true)`. This validates the frozen bundle association and works offline even if the original testing directory is absent. The display identifies a saved or new result, its actual evaluated directory, the local attempt, the frozen model revision, evaluation time, sample count, and official or synthetic scope. Completed results include accuracy, AUC, ROC, confusion matrices, and both in-memory inference timings. Use menu option 13 to export independent plots.
+Confirm a new run or reuse a result with the same decoded dataset fingerprint, evaluation mode, and frozen bundle. Every new evaluation gets its own local attempt folder. Choose **Browse saved evaluations** to open a snapshot explicitly, including when its images are offline. Invalid filenames, unreadable images, and empty directories are reported before inference. Option 12 runs inference and benchmarks using the frozen bundle.
 
-If the official holdout is supplied and there are no prior completed attempts for the bundle, run:
+| Testing Dashboard tab | What to inspect |
+| --- | --- |
+| **Overview** | Counts, scope, provenance, all method results, and best valid accuracy and AUC. |
+| **Accuracy and AUC** | Accuracy, AUC, precision, recall, F1, and numbers of correct and incorrect predictions. |
+| **ROC Curves** | Measured curves, AUC legends, and the random ranking reference. |
+| **Confusion Matrices** | Actual classes on rows, predictions on columns, counts, proportions within each actual class, and TP/TN/FP/FN. |
+| **Inference Time** | Median classifier and full pipeline batch time, mean time per image, and full pipeline throughput. |
+| **Dataset Analysis** | Image sizes, format, class distribution, fingerprint, integrity, course eligibility, and model selection. |
+| **Individual Predictions** | Select a method and filter correct, incorrect, or disagreeing samples. With all methods selected, **Correct** requires every method to be correct, and **Incorrect** matches any error. Select a row to verify and preview the original local image. |
 
-```matlab
-r = run_demo("independent", FinalRun=finalDir, TestingPath=holdoutDir);
-disp(r.Independent.Status);
-```
+Accuracy and other defined metrics remain available for a single class. ROC and AUC show N/A because both labels are needed. Precision, recall, F1, and normalized confusion cells show N/A when their denominator is zero. Scores are method-specific raw values. A moved or removed original image leaves the saved prediction row available. Legacy attempts can display their saved records and scores, with filenames and preview available for attempts that stored the sample manifest.
 
-To deliberately evaluate a newly supplied directory after a path mismatch, use the direct evaluation command with the intended frozen model and a local output directory:
+Use **11** for the configured dataset inventory and saved status, **13 → 4** or **Export testing results** for PNG, PDF, summary CSV, individual prediction CSV, and JSON metadata, and **15** to archive or restore testing runs. **14** presents compatible saved results with the chosen testing scope alongside separately labeled baseline and nested cross-validation. Keep datasets, predictions, models, and exports local under ignored directories.
 
-```matlab
-r = run_independent_testing(finalDir, newTestingDir, ...
-    OutputDirectory="results/demo/independent-test");
-disp(r.Status);
-```
-
-The demo saves new attempts under its `OutputDirectory/independent-test`. The direct runner saves under the `OutputDirectory` passed to it. Check that the status is `complete` before presenting metrics. With the missing official directory, the current display reports the final models ready and all independent metrics pending. Synthetic fixtures have separate labels and do not supply official metrics. A blocked or incomplete attempt needs investigation. Preserve the holdout for final evaluation.
-
-If the model bundle is missing, copy the verified bundle privately or prepare it before the classroom session from the course training data:
+For batch inference, choose the mode explicitly or use the runner's default Official mode. `ForceEvaluation=true` starts a new demo evaluation. `IndependentAttempt` explicitly reloads a saved snapshot even when the original dataset is offline.
 
 ```matlab
 setup;
-r = run_final_training("train", BaselineRun=baselineDir, NestedRun=nestedDir);
-run_demo("models", FinalRun=r.OutputDirectory);
+r = run_demo("independent", FinalRun=finalDir, TestingPath="test", ...
+    EvaluationMode="general", ShowFigures=false);
+run_demo("independent", FinalRun=finalDir, ...
+    IndependentAttempt=r.Independent.OutputDirectory, ShowFigures=true);
 ```
 
-Use the actual saved directories for `baselineDir` and `nestedDir`. The final trainer can reconstruct the documented frozen settings when recommendation evidence is absent. See the project workflow for the recorded provenance and its integrity implications. [Final training and testing](final-training-and-testing.md)
-
-If figures are slow or MATLAB cannot display windows, use `ShowFigures=false` and open the exported local PNG/PDF. Use option 13 or the `figures` action to regenerate them before class. Use the PDF deck and saved figures if slide rendering fails. If a chosen artifact fails validation, restore the original complete run. If MATLAB cannot find `setup`, change to the checked-out root. Close demo figures before switching back to the slides.
+When automatic batch discovery is ambiguous, pass `IndependentAttempt`. When it reports `DemoTestingPathMismatch`, use `ForceEvaluation=true` or call `run_independent_testing` with the intended dataset. If a model bundle is missing or damaged, supply a complete verified copy. See the [final training and testing guide](final-training-and-testing.md) for artifact and timing details.
 
 ## Materials
 

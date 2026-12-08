@@ -14,4 +14,6 @@ The Traditional Chinese draft has 20 editable slides. The language, slide count 
 
 Allow roughly 2 minutes for slides 1–4, 4 for methods, 4 for the experiments and final models, 2 for the live demo, and 2 for the conclusion and references during a first rehearsal. Measure the delivery and adjust after the actual time allowance is known. Keep formulas beyond those shown, the full tie-break order, serialized sizes and per-fold plots for questions if time is short.
 
+For the live demo, use option **12** with a verified model bundle and a prechecked local PNG batch. Name the evaluation mode before comparing methods. Show the Overview and one incorrect or disagreeing sample in Individual Predictions. Use option **14** when presenting baseline and nested CV. [Testing Dashboard guide](demo-and-oral-presentation.md#testing-dashboard)
+
 [Build the presentation](../presentation/README.md) · [Traditional Chinese notes](../zh-TW/oral-presentation-notes.md) · [Q&A](../zh-TW/oral-presentation-qa.md) · [§9 requirements](project-requirements.md#9-oral-presentation-requirements)

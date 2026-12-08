@@ -31,7 +31,7 @@ matlab -wait -batch "setup; run_independent_testing('results/final-evaluation/ru
 
 將 `run-REPLACE-ME` 換成訓練指令所顯示的執行目錄。也可在 MATLAB 使用 `training = run_final_training("train");` 與 `run_independent_testing(training.OutputDirectory, "test");`。合併入口為 `run_final_evaluation("train", "test")`。`OutputDirectory` 可指定本機由 Git 忽略的輸出目錄，`NestedRun` 與 `BaselineRun` 可指定 Issue #11 保存的實驗。測試資料夾缺少時，狀態為 `unavailable`，正式指標仍待補。取得正式影像後，只需重跑測試指令。
 
-將 `test/` 保留給 100 張正式測試影像，另將舊訓練資料放入由 Git 忽略的本機目錄。完成新資料集的基準與巢狀交叉驗證後，以 `BaselineRun` 和 `NestedRun` 指定這兩次實驗來訓練模型，再用 `run_independent_testing(training.OutputDirectory, "tmp/retrospective-validation", EvaluationMode="retrospective");` 執行回溯驗證。回溯驗證要求兩個類別皆有樣本，並保留解碼影像重疊與標籤衝突的檢查，結果會記錄為獨立的評估階段。將保存的驗證執行目錄指定為 `run_demo` 的 `IndependentAttempt` 即可展示結果。[完整操作指令](../en/final-training-and-testing.md#run-and-reuse)
+將要評估的 PNG 放在 Git 忽略的 `test/`，選選單 **12** 開啟測試儀表板。課程發放的正式保留集須有 100 張、每類 50 張。一般評估及回溯驗證支援任意非空的有效資料集，也接受單一類別。要以獨立資料夾中的歷史資料執行回溯驗證，可設定 `TestingPath`，或使用 `run_independent_testing(finalDir, "tmp/retrospective-validation", EvaluationMode="retrospective")`。三種模式都會檢查凍結模型、解碼影像重疊與標籤衝突。 [測試儀表板](demo-and-oral-presentation.md#測試儀表板)
 
 Issue #13 展示可使用 `models = loadFinalModels(trainingRunDirectory);`，再呼叫 `[labels, scores] = predictPipeline(models(k), images);`。模型依上表順序排列。個別受信任的模型可使用 `loadPipelineModel(modelPath)`。以 `loadEvaluationResults` 讀取當次測試的 `evaluation-results.json`，並以 `plotIndependentTestRun(attemptDirectory, figureDirectory)` 重建圖表。兩筆交叉驗證摘要皆存在時會輸出固定基準與巢狀外折的比較圖。原始 Issue #11 實驗的 PCA + MLP 在巢狀外折使用 10 個主成分，最終擬合使用 20 個。
 
@@ -51,7 +51,7 @@ Issue #13 展示可使用 `models = loadFinalModels(trainingRunDirectory);`，�
 
 計時使用兩次暖機及五次正式量測，每次擬合皆重新執行，保留第一次正式計時的完整流程模型。推論使用同一重載模型與相同批次。主要比較中位數，個別樣本及其他統計以秒為單位保存。分類器計時使用投影後的特徵，完整推論包含前處理、投影與分類。兩者均排除磁碟 I/O、完整性檢查、序列化、指標計算、繪圖及匯出。批次衍生的單張時間為批次中位數除以張數。合計參數量包含投影、標準化及分類器擬合的純量，檔案大小另受中繼資料、重複儲存與壓縮影響。
 
-由 Git 忽略的 `results/final-evaluation/run-…/` 內，`training-summary.csv` 與 `training-metadata.json` 保存訓練量測。每個 `independent-test/attempt-…/` 都記錄狀態，完成時另包含評估 JSON／CSV、逐樣本預測 MAT，以及 PNG 和向量 PDF 圖表。未完成目錄保留 `.incomplete` 後綴。整個輸出樹留在本機，包含真實影像、細部完整性紀錄、指紋、路徑、識別碼、分數、ROC 閾值、預測及模型係數。
+由 Git 忽略的 `results/final-evaluation/run-…/` 內，`training-summary.csv` 與 `training-metadata.json` 保存訓練量測。測試依模式在 `independent-test`、`general-evaluation` 或 `retrospective-validation` 建立新記錄。完成時會保存中繼資料及完整性 JSON、評估指標與耗時、逐張預測 MAT 及 CSV。用 `loadIndependentTestRun` 讀取已存結果，或用 `exportTestingRun` 匯出 CSV、JSON、PNG 與 PDF。舊記錄仍可讀取指標及當時所存分數。新記錄也保存檔名供離線查看。未完成目錄保留 `.incomplete`，整個輸出樹留在本機。
 
 ## 正式訓練驗證結果
 

@@ -31,7 +31,7 @@ matlab -wait -batch "setup; run_independent_testing('results/final-evaluation/ru
 
 Replace `run-REPLACE-ME` with the training command's reported run directory. In an active MATLAB session use `training = run_final_training("train");` and `run_independent_testing(training.OutputDirectory, "test");`. The combined entry is `run_final_evaluation("train", "test")`. For custom output use `OutputDirectory` with a local Git-ignored directory. `NestedRun` and `BaselineRun` optionally name the saved Issue #11 runs. An absent test folder produces `unavailable` and leaves official metrics pending. Rerun only the testing command once the course images arrive.
 
-Keep `test/` available for the official 100-image test. For retrospective validation, put the historical training images in a separate Git-ignored directory. Run baseline and nested CV on the replacement training data before training and evaluating the frozen bundle.
+Place the intended evaluation images in the ignored `test/` directory and select option **12** for the Testing Dashboard. Use General evaluation for arbitrary valid datasets and select Official independent testing for the course-issued 100-image holdout. For retrospective validation, place the historical dataset in a separate ignored directory and configure `TestingPath`. The following example also shows how to prepare models if a replacement training dataset needs a new bundle.
 
 ```matlab
 setup;
@@ -44,7 +44,7 @@ run_demo("menu", BaselineRun=baseline.OutputDirectory, NestedRun=nested.OutputDi
     FinalRun=training.OutputDirectory, IndependentAttempt=validation.OutputDirectory);
 ```
 
-Retrospective validation accepts batches containing both classes, checks for exact decoded-image overlap and label conflicts, and records a separate evaluation stage. The default evaluation mode applies the official 50-per-class test profile.
+General and retrospective evaluations accept any nonempty batch that passes validation, including a single class. The default batch API remains Official with the 50-per-class course profile. All modes use the verified bundle's existing models and timing settings. [Testing Dashboard](demo-and-oral-presentation.md#testing-dashboard)
 
 For the Issue #13 demonstration, use `models = loadFinalModels(trainingRunDirectory);` followed by `[labels, scores] = predictPipeline(models(k), images);`. Model order follows the table above. For a single trusted file, use `loadPipelineModel(modelPath)`. Use `loadEvaluationResults` on the attempt's `evaluation-results.json` for recorded metrics, and use `plotIndependentTestRun(attemptDirectory, figureDirectory)` to rebuild figures from saved records. The comparison figure uses the saved fixed-baseline and nested-outer summaries when both are available. In the historical Issue #11 runs, PCA + MLP used 10 components in the nested outer fits and 20 in the final fit.
 
@@ -64,7 +64,7 @@ Gaussian Bayes supplies log-posterior odds and MLP supplies raw logits. Female i
 
 Fit timings use fresh fits, two warm-ups and five measured repeats, and retain the first measured full fit. Inference timings use the same reloaded model and batch in each repeat. Medians are primary, with all individual timings and summary statistics retained in seconds. Classifier timing uses projected features, and full-pipeline timing includes preprocessing, projection and classifier prediction. Both exclude disk I/O, integrity checks, serialization, metrics, figures, and exports. Batch-derived seconds per image is the batch median divided by image count. Each train/test timing is measured in memory. Parameter totals include fitted projection, normalization and classifier scalars. File sizes in bytes also reflect metadata, redundant storage and compression.
 
-Under the ignored `results/final-evaluation/run-…/` directory, `training-summary.csv` and `training-metadata.json` hold fit measurements. Each `independent-test/attempt-…/` contains its own status metadata and, when complete, the evaluation JSON/CSV, local predictions MAT file and figures in PNG and vector PDF. Incomplete attempts retain an `.incomplete` suffix. Keep the entire output tree local. Real images, detailed integrity records, fingerprints, paths, identifiers, scores, ROC thresholds, predictions and model coefficients are private.
+Under the ignored `results/final-evaluation/run-…/` directory, `training-summary.csv` and `training-metadata.json` hold fit measurements. The testing runner creates a new attempt under `independent-test`, `general-evaluation`, or `retrospective-validation`. Completed attempts contain metadata and integrity JSON, metrics and benchmark measurements, and sample predictions in MAT and CSV. Use `[records, metadata, dataset] = loadIndependentTestRun(attempt)` to recover the saved data, or `exportTestingRun(attempt, destination)` to export CSV, JSON, PNG and PDF. Legacy attempts still load their original metrics and available scores. New attempts retain filenames for offline viewing. Incomplete attempts retain an `.incomplete` suffix. Keep the entire output tree local.
 
 ## Verified official training run
 

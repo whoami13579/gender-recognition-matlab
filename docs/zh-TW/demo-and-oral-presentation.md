@@ -60,7 +60,7 @@ run_demo;
 - **首次建立實驗** — 依序選 **5 → 6 → 8 → 14**。開始每項新運算前須確認。基準與巢狀 CV 可以獨立執行。選項 8 需要訓練集、相容的兩份 CV，以及巢狀 CV 保存的訓練端選參建議。選項 1–4 為選用分析。選項 7 可單看基準、巢狀，或檢查相容的兩份結果。
 - **後續成果展示** — 直接選 **14**。桌面會以單一可調整大小的儀表板顯示選定的已驗證成果。各頁以圖表選單切換視圖。再次選 14 會依目前選定成果刷新並關閉上一個儀表板。關閉儀表板後可繼續使用 Command Window 選單。
 - **單張影像** — 選 **10** 或儀表板上的 **Select Image**。桌面會顯示原圖、第一個模型的前處理結果、四種預測標籤、原始分數與分數類型。取消或讀檔失敗後，可在儀表板重新選圖。圖形選擇器不可用時可輸入本機路徑，或按 Enter 取消。
-- **獨立測試** — 選 **11** 查詢已驗證模型的測試狀態或已存結果。選 **12** 可重用相容的完成結果，或在取得正式保留集後確認新評估。缺少保留集時仍可展示 CV 和模型，尚未取得的獨立指標維持待補。
+- **測試** — 選 **11** 查看資料概況與已存結果狀態。選 **12** 驗證資料、選擇評估模式並開啟測試儀表板。選 **13 → 4** 匯出已存測試結果。
 
 ### 各選項的視覺化
 
@@ -77,8 +77,8 @@ run_demo;
 | 9 | 凍結設定、驗證、模型來源、複雜度及擬合時間。 |
 | 10 | 原圖、前處理影像及四模型的標籤、原始分數和類型。 |
 | 11 | 最終模型、保留資料與測試紀錄狀態，以及下一步。保留資料只查檔名。 |
-| 12 | 正式或合成獨立測試的指標、ROC、四張混淆矩陣、推論時間及來源。 |
-| 13 | 依階段選圖、預覽和匯出到新的本機 PNG／PDF 目錄。 |
+| 12 | 七頁籤測試儀表板，包含正式、一般或回溯結果、推論量測、完整性及逐張預測。 |
+| 13 | 依階段選圖與匯出 PNG／PDF，已存測試結果另可匯出 CSV 與 JSON。 |
 | 14 | 以選定且已驗證的產物開啟七頁籤儀表板。 |
 
 ### Complete Demonstration 儀表板
@@ -91,7 +91,7 @@ run_demo;
 | Nested Cross-Validation | 外折成果、相容基準比較、內折候選與選取結果，以及另外標示的全訓練設定建議。 |
 | Final Models | 複雜度、模型大小、擬合時間、凍結設定及來源。凍結模型的推論量測來自相容的已完成獨立評估。 |
 | Single Image Prediction | 選擇本機影像，檢視四項預測、Bayes 對數後驗勝算或 MLP logit，以及影像來源。 |
-| Independent Testing | 正式或合成的完成結果。若還沒有可用成果，顯示目前狀態與下一步。 |
+| 測試結果 | 所選正式、一般、回溯或合成結果及來源。尚無成果時顯示目前狀態與下一步。 |
 
 圖表頁上的 **Export PNG and PDF** 可匯出目前的圖。選項 **13** 會匯出選定階段，並在桌面開啟單一預覽視窗。每次在 `OutputDirectory` 下建立新的 `figures-*` 目錄，預設位於 `results/demo`。若要批次匯出，可用 `run_demo("figures", ShowFigures=false, FoldROC=true, ...)`。
 
@@ -149,42 +149,43 @@ CV 表有準確率、AUC 與折間樣本標準差、降維後維度、分類器�
 
 影像展示顯示原始及處理後尺寸、特徵數、各預測標籤與分數。男 0、女 1，1 為正類。分數大於 0 預測為 1，恰為 0 時預測為 0。Bayes 是後驗對數勝算，MLP 是 logit，分數尺度不同。系統預測課程標籤，外貌無法判定性別認同。請把個別影像、預測和分數留在本機。
 
-## 獨立測試與備援
+## 測試儀表板
 
-選單在需要時以編號列出相容記錄，並核對凍結模型與正規化後的測試路徑。在 Windows 上比對路徑時不區分大小寫。設定的保留集缺少時，仍可查詢該模型已存的評估，畫面會顯示當時的測試路徑。路徑相符代表儲存位置相同。要驗證新提供的測試集，可由選項 12 啟動新評估。
+將無透明度的灰階或 RGB PNG 影像直接放在 Git 忽略的 `test/` 目錄中。檔名使用 `man_<person>_<image>.png` 或 `woman_<person>_<image>.png`，兩個編號皆為數字。要使用其他本機資料夾，可在啟動展示時設定 `TestingPath`。執行 `setup; run_demo;` 後選 **12**，並選取已驗證的凍結模型套件。程式會自動驗證影像，顯示總張數、各類張數與訓練集重疊狀態，接著請你選擇評估模式。
 
-批次動作 `independent-status` 與 `independent` 遇到多份相符結果時，請指定 `IndependentAttempt`。若已有其他路徑的完成記錄，且沒有符合目前設定路徑的結果，批次動作會回報 `DemoTestingPathMismatch`。
+| 模式 | 使用情境 |
+| --- | --- |
+| **1. Official independent testing**（正式獨立測試） | 使用課程發放的保留集。每類必須各有 50 張，並通過資料與凍結模型完整性檢查。 |
+| **2. General evaluation**（一般評估） | 使用任意非空的有效資料集，支援類別不均衡及單一類別。 |
+| **3. Retrospective validation**（回溯驗證） | 使用歷史資料集及以其他資料訓練的相容凍結模型。結果保留回溯驗證標記。 |
 
-要明確顯示某次評估，用 `run_demo("independent-status", FinalRun=finalDir, IndependentAttempt=attempt, ShowFigures=true)`。程式驗證該次評估與所選凍結模型的關聯。即使原測試目錄已不在本機，仍可離線讀取。畫面會標記載入或新評估、實際測試目錄、記錄目錄、凍結模型版本、完成時間、樣本數及正式或合成範圍。已完成的結果包含準確率、AUC、ROC、混淆矩陣及兩種記憶體內推論時間。可用選項 13 匯出獨立測試圖表。
+新評估須明確確認。資料解碼指紋、評估模式和凍結模型套件相同時，可選擇重用已存結果。每次新評估會建立獨立目錄。要查看歷史結果或原圖已離線的結果，可選 **Browse saved evaluations**。空目錄、無效檔名與損壞圖片會在推論前回報。選項 12 使用凍結模型執行推論與效能量測。
 
-若已取得正式保留資料且模型尚無已完成測試記錄，執行：
+| 儀表板頁籤 | 內容 |
+| --- | --- |
+| **Overview** | 資料張數、評估範圍、來源、方法比較、最佳有效準確率與 AUC。 |
+| **Accuracy and AUC** | 準確率、AUC、精確率、召回率、F1、正確及錯誤張數。 |
+| **ROC Curves** | 各方法 ROC 曲線、AUC 圖例和隨機排序參考線。 |
+| **Confusion Matrices** | 列為實際類別、欄為預測類別，顯示原始張數、實際類別內比例與 TP／TN／FP／FN。 |
+| **Inference Time** | 分類器及完整管線的批次中位數、平均每張耗時及完整管線吞吐量。 |
+| **Dataset Analysis** | 尺寸、格式、類別分布、指紋、完整性、正式測試資格及模型來源。 |
+| **Individual Predictions** | 選擇方法並篩選正確、錯誤或方法間結果不一致的樣本。選擇所有方法時，正確代表全部方法皆正確，錯誤代表至少一項錯誤。點選資料列可核對並預覽本機原圖。 |
 
-```matlab
-r = run_demo("independent", FinalRun=finalDir, TestingPath=holdoutDir);
-disp(r.Independent.Status);
-```
+單一類別資料仍會顯示準確率等可定義的指標。ROC 與 AUC 需要兩個真實類別，因此顯示 N/A。精確率、召回率、F1 與混淆矩陣比例在其分母為零時也顯示 N/A。分數為各方法的原始輸出。原圖搬移或刪除後，逐張預測結果仍可讀取。舊記錄可顯示已保存的指標與分數，包含樣本清單的記錄才提供檔名及預覽。
 
-若遇到路徑不符，且已確認要評估新取得的目錄，直接指定凍結模型、資料及本機輸出目錄：
+用 **11** 查詢目前資料概況與已存狀態，用 **13 → 4** 或儀表板的 **Export testing results** 匯出 PNG、PDF、摘要與逐張預測 CSV 及 JSON 中繼資料，用 **15** 封存或還原。**14** 會顯示相容測試結果及其模式，基準和巢狀交叉驗證則各有標示。資料集、模型、預測及匯出檔請保存在 Git 忽略的本機資料夾。
 
-```matlab
-r = run_independent_testing(finalDir, newTestingDir, ...
-    OutputDirectory="results/demo/independent-test");
-disp(r.Status);
-```
-
-展示程式會把新記錄寫入其 `OutputDirectory/independent-test`，直接執行評估則寫入該指令指定的 `OutputDirectory`。狀態必須是 `complete` 才能展示結果。正式測試目錄缺少時，程式說明模型已備妥、正式結果待補。合成圖表與結果有獨立標記，只供驗證功能。保留受阻或不完整記錄以調查原因，維持保留資料的最終評估用途。
-
-缺少模型時，私下複製驗證過的完整目錄，或在展示前用課程訓練資料準備：
+批次執行時可指定 `EvaluationMode="general"` 或 `"retrospective"`，預設為正式測試。`ForceEvaluation=true` 可明確啟動新評估。`IndependentAttempt` 可指定已存結果，原始資料離線時仍能載入。
 
 ```matlab
 setup;
-r = run_final_training("train", BaselineRun=baselineDir, NestedRun=nestedDir);
-run_demo("models", FinalRun=r.OutputDirectory);
+r = run_demo("independent", FinalRun=finalDir, TestingPath="test", ...
+    EvaluationMode="general", ShowFigures=false);
+run_demo("independent", FinalRun=finalDir, ...
+    IndependentAttempt=r.Independent.OutputDirectory, ShowFigures=true);
 ```
 
-令 `baselineDir`、`nestedDir` 為已存資料夾。巢狀建議缺少時，既有流程可依已公告設定重建並記錄來源。詳見完整性規則。[最終訓練與測試](final-training-and-testing.md)
-
-若繪圖慢或無法開圖窗，用 `ShowFigures=false` 並打開預先匯出的 PNG／PDF。可在上台前用選項 13 或 `figures` 動作重建圖表。投影片失效時，切到 PDF 與已存圖表。產物驗證失敗時，還原完整的原實驗。找不到 `setup` 時，先切換到 repo 根目錄。切回簡報前關閉展示視窗。
+批次自動搜尋到多份結果時，請指定 `IndependentAttempt`。若出現 `DemoTestingPathMismatch`，可使用 `ForceEvaluation=true`，或直接用 `run_independent_testing` 指定資料集。模型缺失或損壞時，請提供已驗證的完整套件。參見 [最終訓練與測試](final-training-and-testing.md)。
 
 ## 報告資料
 

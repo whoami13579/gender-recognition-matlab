@@ -131,6 +131,12 @@ pca-bayes,synthetic,,0.5,,0,3,19
 
 `plotROCCurves` reads in-memory coordinates, draws a random-ranking diagonal, and labels valid curves with method and AUC. An invalid curve is skipped with its diagnostic. Keep real-data result exports under the ignored `results/` directory or another private location. Finite ROC thresholds retain distinct raw score values.
 
+## Testing Dashboard metrics
+
+Option 12 times the actual image count with the frozen bundle's warm-up and repeat settings. The dashboard reports classifier-only and full-pipeline medians per batch, mean batch duration divided by the number of images, and full-pipeline throughput computed from the median. The timers cover in-memory inference. File reads, model verification, and exports are outside the timed scopes.
+
+For positive class 1, precision is `TP/(TP+FP)`, recall is `TP/(TP+FN)`, and F1 is `2*TP/(2*TP+FP+FN)`. Each zero denominator produces N/A in the dashboard and a blank summary CSV field. Confusion matrix proportions divide by the total in each actual class. For a single-class dataset, ROC coordinates are empty, AUC is JSON `null` and reloads as MATLAB `NaN`, and accuracy is computed from the observed predictions. Raw Bayes and MLP scores retain their original scales. [Testing Dashboard](demo-and-oral-presentation.md#testing-dashboard)
+
 ## Lecture references and later integration
 
 Chapter 2, §2.8.3 (combined lecture PDF pages 181–186) defines hit and false-alarm probabilities and illustrates threshold sweeping. Chapter 3, §3.7.2 (pages 266–274) discusses how dimension and sample size affect Gaussian parameter estimation and discrimination costs. Both ranges were checked against the locally available combined lecture PDF. Trapezoidal AUC, the grouped empirical sweep, timing settings, and serialization are project conventions. See the [lecture reference](lecture-reference.md).
