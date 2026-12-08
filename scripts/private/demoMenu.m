@@ -110,6 +110,7 @@ end
         independentStatus = "Pending";
         if size(modelChoices, 1) == 1
             [attempts, rejected] = availableAttempts(catalog{3}(modelChoices(1, 3)));
+            attempts = preferSelectedAttempt(attempts);
             if numel(attempts) > 1
                 independentStatus = "Selection Required";
             elseif isscalar(attempts)
@@ -280,7 +281,6 @@ end
         pinned(pinned ~= "" & ~isfolder(pinned)) = "";
         selected(selected ~= "" & ~isfolder(selected)) = "";
         last = struct();
-        delete(findall(groot, 'Type', 'figure', 'Tag', 'gender-recognition-testing-dashboard'));
     end
 
     function output = runCV(stage)
@@ -429,11 +429,13 @@ end
         end
         if evaluate && ~explicit
             [current.IndependentAttempt, source] = testingEvaluation(model);
-        elseif optional && ~explicit && ~isempty(attempts) && isfolder(options.TestingPath)
+        elseif optional && ~explicit && ~isempty(attempts) && ...
+                (isfolder(options.TestingPath) || isfile(options.TestingPath))
             audit = demoTestingAudit(model.Value.Info, options.TestingPath);
             attempts = attempts(arrayfun(@(entry) matchesTestingDataset(entry.Value, entry.Path, audit), attempts));
         end
         if current.IndependentAttempt == "" && ~isempty(attempts)
+            attempts = preferSelectedAttempt(attempts);
             idx = pick(attempts, names(4), optional);
             if idx == 0
                 output = independentStatus(model, "Selection Required");
@@ -566,7 +568,10 @@ end
                 attempts(end + 1) = entry; %#ok<AGROW>
             end
         end
-        if ~browse && selected(4) ~= "" && ~isempty(attempts) && any([attempts.Path] == selected(4))
+    end
+
+    function attempts = preferSelectedAttempt(attempts)
+        if selected(4) ~= "" && ~isempty(attempts) && any([attempts.Path] == selected(4))
             attempts = attempts([attempts.Path] == selected(4));
         end
     end

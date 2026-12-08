@@ -13,14 +13,11 @@ end
 directory = "";
 metadata = [];
 if explicit || (discover && ~options.ForceEvaluation)
-    [directory, metadata] = selectAttempt(bundle, options, requested);
+    [directory, metadata] = selectAttempt(bundle, options, requested, evaluate);
 end
 if ~isempty(metadata) && string(metadata.Status) == "complete"
-    if explicit || ~evaluate || matchesTestingDataset(metadata, directory, demoTestingAudit(bundle, requested))
-        result = completed(directory, source, options.Verbosity);
-        return
-    end
-    fprintf('The saved attempt does not match the current testing dataset. Starting a new evaluation.\n');
+    result = completed(directory, source, options.Verbosity);
+    return
 end
 
 if explicit
@@ -73,7 +70,7 @@ switch status
 end
 end
 
-function [directory, metadata] = selectAttempt(bundle, options, requested)
+function [directory, metadata] = selectAttempt(bundle, options, requested, evaluate)
 directory = "";
 metadata = [];
 if strlength(options.IndependentAttempt) > 0
@@ -87,7 +84,7 @@ end
 output = finalInternal.resolvePath(options.OutputDirectory);
 [~, ~, folder] = finalInternal.testScope(options.EvaluationMode, bundle.Synthetic);
 parents = unique([fullfile(bundle.OutputDirectory, folder), fullfile(output, folder)]);
-complete = strings(0, 1);
+complete = struct('Path', {}, 'Metadata', {});
 unavailable = strings(0, 1);
 other = strings(0, 1);
 for parent = parents
@@ -112,7 +109,7 @@ for parent = parents
         end
         if string(candidate.Status) == "complete"
             if sameTestingPath(stored, requested)
-                complete(end + 1, 1) = string(entry.folder); %#ok<AGROW>
+                complete(end + 1) = struct('Path', string(entry.folder), 'Metadata', candidate); %#ok<AGROW>
             else
                 if strlength(stored) == 0
                     stored = "(testing path not recorded)";
@@ -124,24 +121,33 @@ for parent = parents
         end
     end
 end
-if numel(complete) > 1
-    error('genderRecognition:DemoAmbiguousRun', ...
-        ['Multiple completed independent attempts match the frozen bundle and TestingPath. ' ...
-        'Set IndependentAttempt to one of:\n%s'], ...
-        strjoin(complete, newline));
-elseif isscalar(complete)
-    directory = complete(1);
-elseif ~isempty(other)
+if isempty(complete) && ~isempty(other)
     error('genderRecognition:DemoTestingPathMismatch', ...
         ['No completed attempt for the configured TestingPath (%s). ' ...
         'The frozen bundle has these completed attempts:\n%s\n' ...
         'Set IndependentAttempt to display a saved evaluation, or call ' ...
         'run_independent_testing directly to deliberately evaluate the requested dataset.'], ...
         requested, strjoin(other, newline));
+end
+if evaluate && ~isempty(complete)
+    audit = demoTestingAudit(bundle, requested);
+    % demoTestAttempt already verified the model checksum when it was recorded.
+    matches = arrayfun(@(entry) isfield(entry.Metadata, 'ModelManifestSHA256') && ...
+        matchesTestingDataset(entry.Metadata, entry.Path, audit), complete);
+    complete = complete(matches);
+    if isempty(complete)
+        fprintf('No saved attempt matches the current testing dataset and frozen model manifest.\n');
+    end
+end
+if numel(complete) > 1
+    error('genderRecognition:DemoAmbiguousRun', ...
+        ['Multiple compatible completed independent attempts were found. ' ...
+        'Set IndependentAttempt to one of:\n%s'], strjoin([complete.Path], newline));
+elseif isscalar(complete)
+    directory = complete.Path;
+    metadata = complete.Metadata;
 elseif isscalar(unavailable)
     directory = unavailable(1);
-end
-if strlength(directory) > 0
     metadata = demoTestAttempt(directory, bundle);
 end
 end

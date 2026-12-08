@@ -12,6 +12,9 @@ else
         return
     end
     integrity = jsondecode(fileread(path));
+    if ~isfield(integrity, 'DecodedSHA256') || ~ischar(integrity.DecodedSHA256) || ~isrow(integrity.DecodedSHA256)
+        return
+    end
     fingerprint = string(integrity.DecodedSHA256);
 end
 match = fingerprint == audit.DecodedSHA256;

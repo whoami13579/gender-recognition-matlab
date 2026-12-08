@@ -56,6 +56,45 @@ classdef TestResultManagement < matlab.unittest.TestCase
             testCase.verifyFalse(isfolder(report.ArchiveDirectory));
         end
 
+        function directManagementClosesBothDashboardsOnlyAfterConfirmation(testCase)
+            testCase.assumeTrue(usejava('awt'), "Figure creation requires graphical support.");
+            run = fullfile(testCase.Output, "general-evaluation", "attempt-fixture.incomplete");
+            mkdir(run);
+            writelines("{}", fullfile(run, "test-metadata.json"));
+            unrelated = uifigure('Visible', 'off', 'Tag', 'gender-recognition-testing-dashboard-example');
+            testCase.addTeardown(@() delete(unrelated(isgraphics(unrelated))));
+
+            dashboards = openDashboards();
+            testCase.verifyFalse(testCase.manage().Changed);
+            testCase.verifyFalse(testCase.manage("archive", Interactive=true, MenuInput=@(~) "cancel").Changed);
+            testCase.verifyTrue(all(isgraphics(dashboards)));
+            testCase.verifyTrue(isfolder(run));
+            archived = testCase.manage("archive", Confirmation="ARCHIVE");
+            testCase.assertTrue(archived.Changed);
+            testCase.verifyFalse(any(isgraphics(dashboards)));
+            testCase.verifyFalse(isfolder(run));
+
+            dashboards = openDashboards();
+            [~, archive] = fileparts(archived.Archive);
+            restored = testCase.manage("restore", Archive=archive, Confirmation="RESTORE");
+            testCase.assertTrue(restored.Changed);
+            testCase.verifyFalse(any(isgraphics(dashboards)));
+            testCase.verifyTrue(isfolder(run));
+
+            dashboards = openDashboards();
+            deleted = testCase.manage("delete", Confirmation="DELETE");
+            testCase.assertTrue(deleted.Changed);
+            testCase.verifyFalse(any(isgraphics(dashboards)));
+            testCase.verifyFalse(isfolder(run));
+            testCase.verifyTrue(isgraphics(unrelated));
+
+            function windows = openDashboards()
+                windows = [uifigure('Visible', 'off', 'Tag', 'gender-recognition-dashboard'), ...
+                    uifigure('Visible', 'off', 'Tag', 'gender-recognition-testing-dashboard')];
+                testCase.addTeardown(@() delete(windows(isgraphics(windows))));
+            end
+        end
+
         function archiveRestoreAndRetainUnknown(testCase)
             run = testCase.makeRun("diagnostics/pca-fixture");
             incomplete = testCase.makeRun("demo/diagnostics/pca-pending.incomplete");

@@ -91,7 +91,9 @@ fprintf('Result management completed.\n');
 end
 
 function closeDashboard()
-delete(findall(groot, 'Type', 'figure', 'Tag', 'gender-recognition-dashboard'));
+for tag = ["gender-recognition-dashboard", "gender-recognition-testing-dashboard"]
+    delete(findall(groot, 'Type', 'figure', 'Tag', tag));
+end
 end
 
 function [root, archives, options] = resultRoots(options)
