@@ -54,13 +54,42 @@ run_demo;
 | 4 — Final Models | **8** Train final models · **9** Verify and inspect saved models |
 | 5 — Testing and Evaluation | **10** Classify one local image · **11** Check independent testing status · **12** Run independent testing |
 | 6 — Presentation | **13** Display and export experimental figures · **14** Run complete demonstration |
-| 7 — Result Management | **15** Manage and reset experiment results |
+| 7 — Experiment Management | **15** Manage and reset experiment results · **16** Run full experiment pipeline |
 | Exit | **0** Exit |
 
-- **First experiment** — Choose **5 → 6 → 8 → 14**. Confirm the start of each new computation. Baseline and nested CV can run independently. Option 8 needs the training dataset and compatible baseline and nested runs with the saved training-only recommendations. Options 1–4 are optional analyses. Option 7 can inspect baseline, nested, or a compatible pair.
+- **Manual stage selection** — Choose **5 → 6 → 8 → 14**. Confirm the start of each new computation. Baseline and nested CV can run independently. Option 8 needs the training dataset and compatible baseline and nested runs with the saved training-only recommendations. Options 1–4 are optional analyses. Option 7 can inspect baseline, nested, or a compatible pair.
 - **Later presentations** — Choose **14**. On the desktop, the verified selection opens in one resizable dashboard. Use each tab's chart selector to switch views. Running option 14 again refreshes the dashboard from the selected artifacts and closes the previous dashboard. Closing the dashboard leaves the Command Window menu available.
 - **Local image** — Choose **10** or **Select Image** in the dashboard. The desktop shows the original and the preprocessing used by the first model, plus four labels, raw scores and score types. You can select another image in the dashboard after cancelling or encountering a read error. In the text menu, enter a path or press Enter to cancel when the graphical picker is unavailable.
 - **Testing** — Choose **11** for dataset and saved evaluation status. Choose **12** to validate a batch, select an evaluation mode, and open the Testing Dashboard. Choose **13 → 4** to export a saved testing attempt.
+
+### Build or resume a complete experiment
+
+Choose **16**, then **1** (or Enter). The nine stages validate the training set, prepare grouped folds, save full-training PCA and LDA diagnostics, run baseline and nested CV, fit four final models from the verified recommendations, check the independent set, export PNG/PDF figures and present the results. CV fits its own preprocessing and projections inside each training split.
+
+| Mode | Use |
+| --- | --- |
+| **1 · Reuse** | Validate fingerprints, settings, source and artifacts. Compute missing or incompatible stages. |
+| **2 · Resume** | After a failure, fix the reported cause and resume the newest compatible incomplete run with the same paths. Verified stage outputs remain available. |
+| **3 · Rebuild** | Confirm a fresh run, for example after replacing the training data. Earlier output directories remain available. |
+
+In the MATLAB desktop, select **Cancel** in the progress window to return to the menu at the next stage, CV fold or model checkpoint. Use **16 → 2** to resume. Batch callers can supply a `CancelRequested` function that returns true to request the same cancellation.
+
+Each run writes its configuration, manifest and summary to a new directory under `OutputDirectory/full-pipeline`. The manifest records stage status, timings, artifact paths, checksums and errors. Use **15** to preview the runs, archive them or restore them to their original paths. A manifest can refer to an earlier run or an explicitly selected artifact outside the output directory. Back up those external artifacts separately. On replay, **14** checks the referenced files and their dependencies before opening the dashboard.
+
+Option **16** uses Official mode. With an absent holdout, Stage 7 records **Skipped**. An invalid or overlapping holdout causes a failure. If you add testing data later, evaluate it with **12**. After restarting MATLAB, use the same training and output paths and choose **14**. It can display a separately saved evaluation for the same frozen models when the configured test dataset matches its fingerprint. The original manifest and exports retain their recorded Stage 7 provenance. The menu asks you to choose among multiple compatible attempts. Use Option **12** to browse historical or offline evaluations, or pass `IndependentAttempt` explicitly in batch mode. Batch replay selects the newest compatible pipeline unless you provide `PipelineRun`.
+
+```matlab
+setup;
+d = run_demo("full", TrainingPath="train", TestingPath="test", ...
+    OutputDirectory="results/rehearsal", FullMode="rebuild", ShowFigures=false);
+run_demo("complete", OutputDirectory="results/rehearsal", PipelineRun=d.PipelineDirectory);
+```
+
+For an unattended retry from the repository root:
+
+```sh
+matlab -batch "setup; run_demo('full', OutputDirectory='results/rehearsal', FullMode='resume', ShowFigures=false)"
+```
 
 ### Charts by menu option
 

@@ -157,6 +157,17 @@ switch type
         identity = datasetIdentity(meta.DatasetSHA256, meta.NumSamples, endsWith(string(meta.Scope), " | Synthetic fixture"));
         identity.DiagnosticManifest = meta;
         detail = "Validated projection | source commit " + string(meta.Revision);
+    case "Full pipeline"
+        manifest = readPipelineManifest(path);
+        assert(strcmp(manifest.Status, 'Completed'), 'genderRecognition:DemoIncompleteRun', ...
+            'Pipeline status: %s.', manifest.Status);
+        verifyPipelineArtifacts(manifest);
+        if strcmp(manifest.SourceDigest, pipelineSource())
+            identity = manifest.Dataset;
+            detail = "Verified pipeline stages | source commit " + string(manifest.Revision);
+        else
+            detail = "Pipeline artifacts verified; current computational source differs.";
+        end
 end
 end
 

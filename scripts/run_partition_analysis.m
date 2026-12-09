@@ -1,4 +1,4 @@
-function stats = run_partition_analysis(trainingPath, config, detailed)
+function [stats, assignment] = run_partition_analysis(trainingPath, config, detailed)
 %RUN_PARTITION_ANALYSIS Print and return aggregate fold statistics.
 %   Call SETUP first. The default training folder is train/ at the project
 %   root. CONFIG accepts the options documented by CREATEFOLDS.
@@ -29,6 +29,7 @@ end
 randomState = rng;
 [folds, info] = createFolds(y, subjectIDs, config);
 [repeatedFolds, repeatedInfo] = createFolds(y, subjectIDs, config);
+assignment = info.SampleToFold;
 stats = rmfield(info, 'SampleToFold');
 stats.Reproducible = isequal(folds, repeatedFolds) && isequal(info, repeatedInfo);
 stats.GlobalRandomStatePreserved = isequal(randomState, rng);

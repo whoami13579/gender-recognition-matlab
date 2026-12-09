@@ -5,7 +5,9 @@ function demo = run_demo(action, options)
 arguments
     action (1,1) string {mustBeMember(action, ["menu", "quick", "results", ...
         "baseline", "train", "models", "image", "independent-status", ...
-        "independent", "figures", "nested", "complete"])} = "menu"
+        "independent", "figures", "nested", "complete", "full"])} = "menu"
+    options.PipelineRun (1,1) string = ""
+    options.FullMode (1,1) string {mustBeMember(options.FullMode, ["reuse","resume","rebuild"])} = "reuse"
     options.TrainingPath (1,1) string = "train"
     options.TestingPath (1,1) string = "test"
     options.BaselineRun (1,1) string = ""
@@ -18,7 +20,7 @@ arguments
     options.OutputDirectory (1,1) string = "results/demo"
     options.ImagePath (1,1) string = ""
     options.ImageKind (1,1) string {mustBeMember(options.ImageKind, ["local", "training"])} = "local"
-    options.ShowFigures (1,1) logical = action == "menu" && usejava('awt') && usejava('desktop')
+    options.ShowFigures (1,1) logical = any(action == ["menu","full"]) && usejava('awt') && usejava('desktop')
     options.Verbosity (1,1) string {mustBeMember(options.Verbosity, ["", "summary", "detailed", "debug"])} = ""
     options.FoldDetails (1,1) logical = false
     options.FoldROC (1,1) logical = false
@@ -26,6 +28,7 @@ arguments
     options.DiscoverDefaultRuns (1,1) logical = true
     options.MenuInput (1,1) function_handle = @readDemoInput
     options.ImagePicker (1,1) function_handle = @pickDemoImage
+    options.CancelRequested (1,1) function_handle = @() false
     options.SyntheticCVOverrides (1,1) struct = struct()
 end
 if options.Verbosity == ""
@@ -39,7 +42,9 @@ if options.ShowFigures && ~usejava('awt')
 end
 assert(options.Synthetic || isempty(fieldnames(options.SyntheticCVOverrides)), ...
     'genderRecognition:DemoDataScope', 'CV fixture overrides require Synthetic=true.');
-if action == "menu"
+if action == "full"
+    demo = demoFullPipeline(options, @execute);
+elseif action == "menu"
     demo = demoMenu(options, @execute);
 elseif action == "complete"
     demo = demoMenu(options, @execute, "complete");
@@ -61,7 +66,10 @@ function value = readDemoInput(prompt)
 value = input(prompt, 's');
 end
 
-function demo = execute(action, options)
+function demo = execute(action, options, progress)
+if nargin < 3
+    progress = @showProgress;
+end
 demo = struct();
 switch action
     case {"quick", "results"}
@@ -100,7 +108,7 @@ switch action
         if action == "nested"
             field = "Nested";
         end
-        demo.(field) = run_cross_validation(options.TrainingPath, overrides, @showProgress);
+        demo.(field) = run_cross_validation(options.TrainingPath, overrides, progress);
         fprintf('Use %sRun to display this saved training-side run.\n', field);
     case "train"
         options.CVMode = "both";

@@ -11,7 +11,7 @@ setup;
 run_demo;
 ```
 
-For a first experiment, use **5 → 6 → 8 → 14**. For a presentation with compatible saved runs, go directly to **14**. MATLAB opens one seven-tab dashboard with CV charts, feature diagnostics, frozen models, local image prediction, and independent testing status. The menu offers numbered choices when several artifacts match. Project Status reports which stages are ready, including when the official holdout is unavailable.
+For a first experiment, choose **16 → 1** to validate the data, fit the four methods, and export the figures. For a presentation with compatible saved runs, go directly to **14**. MATLAB opens one seven-tab dashboard with CV charts, feature diagnostics, frozen models, local image prediction, and independent testing status. The menu offers numbered choices when several artifacts match. Project Status reports which stages are ready, including when the official holdout is unavailable.
 
 With verified final models available, put labeled PNGs in the ignored `test/` folder and choose **12**. Keep the flat filenames `man_<person>_<image>.png` and `woman_<person>_<image>.png`. Choose **Official** for the course holdout (50 per class), **General** for any valid nonempty batch, or **Retrospective** for a historical dataset. Confirm a new evaluation or reuse a matching saved run. The Testing Dashboard opens with seven tabs, including a filter for incorrect or disagreeing predictions. A single class leaves ROC and AUC unavailable. Use **13 → 4** to export the results. [Testing Dashboard guide](docs/en/demo-and-oral-presentation.md#testing-dashboard)
 
@@ -23,7 +23,7 @@ For `DemoArtifactMismatch`, first check the training path, images, and selected 
 
 繁體中文：選 **14** 開啟七頁籤儀表板，選 **13** 預覽並匯出 PNG／PDF。選 **3**、**4** 可保存供離線展示使用的投影診斷。預設在 Command Window 顯示重點摘要，逐折數值、設定和除錯資訊可透過 `Verbosity` 查閱。
 
-在 MATLAB 切換到儲存庫根目錄後執行上述指令。首次建立實驗依序選 **5 → 6 → 8 → 14**。已有相容結果時，直接選 **14**。Project Status 顯示訓練資料、已驗證的實驗與模型，以及獨立測試狀態。多份相容產物可用編號選擇，新運算須明確確認。正式測試集缺少時仍可完整展示可用成果。
+在 MATLAB 切換到儲存庫根目錄後執行上述指令。首次建立實驗選 **16 → 1**。下次重開 MATLAB 可直接選 **14**，顯示已驗證的實驗和使用同一套凍結模型完成的相容評估。Project Status 顯示訓練資料、已驗證的實驗與模型，以及獨立測試狀態。多份相容產物可用編號選擇，新運算須明確確認。正式測試集缺少時仍可完整展示可用成果。
 
 已有驗證過的最終模型時，將命名正確的 PNG 放進 `test/`，選 **12** 執行或載入評估。正式獨立測試要求每類 50 張，一般評估與回溯驗證支援任意非空的有效資料集。七頁籤測試儀表板可篩選錯誤或預測不一致的樣本。單一類別的 ROC、AUC 顯示 N/A。用 **13 → 4** 匯出結果。 [測試儀表板操作指南](docs/zh-TW/demo-and-oral-presentation.md#測試儀表板)
 
@@ -34,7 +34,10 @@ For `DemoArtifactMismatch`, first check the training path, images, and selected 
 | Cross-validation / 交叉驗證 | **5** Baseline CV · **6** Nested CV and search · **7** Inspect results |
 | Final models / 最終模型 | **8** Train · **9** Verify and inspect |
 | Testing and evaluation / 測試與評估 | **10** Select a local image · **11** Independent testing status · **12** Run or reuse independent testing |
-| Presentation / 展示 | **13** Display and export figures · **14** Complete Demonstration · **0** Exit |
+| Presentation / 展示 | **13** Display and export figures · **14** Complete Demonstration |
+| Experiment management / 實驗管理 | **15** Manage and reset experiment results · **16** Full experiment pipeline · **0** Exit |
+
+For headless execution use `matlab -batch "setup; run_demo('full', ShowFigures=false)"`. Logs and artifact paths are saved under `results/demo/full-pipeline/run-*`.
 
 Options 1–4 are optional diagnostics. Option 10 opens a local file picker. Existing batch actions, including `quick`, remain available, and `nested` and `complete` can also run without the menu. 選項 1–4 是選用分析，選項 10 可開啟本機圖片選擇視窗。既有批次動作（含 `quick`）仍可使用，並新增 `nested` 和 `complete`。
 
@@ -45,6 +48,8 @@ Options 1–4 are optional diagnostics. Option 10 opens a local file picker. Exi
 本專題為圖形識別課程的期末專題，使用 MATLAB 建立人臉影像性別辨識系統，並比較四種特徵降維與分類器組合的辨識效能及計算成本。
 
 在 Windows 上以 MATLAB R2026a 驗證資料載入、影像前處理及測試，無需額外工具箱。將訓練 PNG 放在本機 `train/`，或提供其他本機路徑。從儲存庫根目錄執行 `setup`、`run_dataset_analysis` 及 `run_tests`。完整設定與介面請見[資料載入與前處理](docs/zh-TW/data-preprocessing.md)。
+
+資料集指紋、模型校驗碼與路徑檢查會呼叫 Java。在 MATLAB R2026b，請先設定相容的 OpenJDK。在 Command Window 執行 `disp(java.lang.System.getProperty("java.version"))` 可確認 MATLAB 能載入 Java。[MathWorks 相容版本表](https://www.mathworks.com/support/requirements/openjdk.html)
 
 執行 `setup; run_partition_analysis;` 可檢查本機訓練資料的五折切分、類別分布及受試者識別碼是否重疊。設定與共用索引請見[資料集分折](docs/zh-TW/dataset-partitioning.md)。
 
@@ -85,7 +90,7 @@ This Pattern Recognition final project uses MATLAB to build a gender recognition
 
 ### MATLAB setup
 
-Dataset loading, preprocessing, partitioning, PCA, Fisher LDA, Gaussian Bayes, MLP, evaluation, and their tests were verified on Windows with MATLAB R2026a Update 5. These modules use base MATLAB.
+Dataset loading, preprocessing, partitioning, PCA, Fisher LDA, Gaussian Bayes, MLP, evaluation, and their tests were verified on Windows with MATLAB R2026a Update 5. These modules use base MATLAB. Dataset fingerprints, artifact checksums and path validation use Java. For MATLAB R2026b, configure a compatible OpenJDK and verify that `disp(java.lang.System.getProperty("java.version"))` prints a version in the Command Window. [MathWorks OpenJDK compatibility table](https://www.mathworks.com/support/requirements/openjdk.html)
 
 Place the local training PNGs directly in `train/`, or pass a different local directory to the analysis functions. Keep datasets, generated artifacts, and private metadata local.
 

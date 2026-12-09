@@ -9,8 +9,7 @@ try
     tabs = uitabgroup(frame);
     labels = ["Overview", "Feature Extraction", "Baseline Cross-Validation", ...
         "Nested Cross-Validation", "Final Models", "Single Image Prediction", "Independent Testing"];
-    if demo.Independent.Status == "complete" && ~demo.Independent.OfficialEvaluation && ...
-            demo.Independent.Metadata.EvaluationMode ~= "official"
+    if demo.Independent.Status == "complete" && ~demo.Independent.OfficialEvaluation
         labels(7) = demo.Independent.Context;
     end
     for k = 1:numel(labels)
@@ -98,12 +97,16 @@ data = table(s.Names.', 100*baseline.MeanAccuracy, baseline.MeanAUC, ...
     {'Method','Baseline accuracy (%)','Baseline AUC','Nested accuracy (%)','Nested AUC'});
 [~, scope] = demoPresentation.cvProvenance(demo.Baseline);
 testing = extractBefore(environment.Testing + " (", " (");
+testingNote = "Testing directory: " + testing + " | Independent evaluation: " + demo.Independent.Status;
+if isfield(environment, 'TestingNote')
+    testingNote = environment.TestingNote;
+end
 notes = [scope; ...
     "Training size: " + dataset.NumImages + " images | " + sum(dataset.SubjectCounts) + " subjects | " + ...
     numel(s.Methods) + " methods"; ...
     "Cross-validation: " + partition.NumFolds + " stratified, subject-grouped outer folds | seed " + partition.RandomSeed; ...
     "Training directory: " + environment.Training + " | Baseline and nested CV: complete | Final models: 4 verified"; ...
-    "Testing directory: " + testing + " | Independent evaluation: " + demo.Independent.Status];
+    testingNote];
 comparison = demoPresentation.comparisonPages(demo.Baseline, demo.Nested);
 page = demoPresentation.page("Verified experiment summary", [1 2], comparison(1).Draw, notes, data);
 page.ExportTitle = "Baseline vs nested outer CV - Verified experiment summary";

@@ -15,6 +15,7 @@ for selectorIndex = 1:4
     end
 end
 selected = pinned;
+offlineAttempt = "";
 cache = containers.Map('KeyType', 'char', 'ValueType', 'any');
 catalog = cell(1, 3);
 training = struct();
@@ -33,7 +34,7 @@ while true
     refresh();
     showStatus();
     showMenu();
-    menuChoice = readChoice('Choice: ', 15);
+    menuChoice = readChoice('Choice: ', 16);
     if menuChoice == 0
         for selectorIndex = 1:4
             result.(selectors(selectorIndex)) = selected(selectorIndex);
@@ -42,6 +43,7 @@ while true
         return
     end
     previous = selected;
+    previousOffline = offlineAttempt;
     try
         operationResult = dispatch(menuChoice);
         if ~isempty(fieldnames(operationResult))
@@ -49,6 +51,7 @@ while true
         end
     catch cause
         selected = previous;
+        offlineAttempt = previousOffline;
         if strcmp(cause.identifier, 'genderRecognition:DemoCancelled')
             fprintf('Cancelled. Returning to the main menu.\n');
         else
@@ -227,7 +230,31 @@ end
                 select(3, model.Path);
             case 13
                 output = figures();
+            case 16
+                fprintf(['Full Experiment Pipeline\n1. Reuse compatible results (default)\n' ...
+                    '2. Resume incomplete pipeline\n3. Full rebuild from scratch\n0. Return to main menu\n']);
+                modes = ["reuse","resume","rebuild"];
+                mode = readChoice('Pipeline mode [1]: ', 3, 1);
+                if mode == 0
+                    cancel();
+                end
+                current = options;
+                current.FullMode = modes(mode);
+                if mode == 3
+                    fprintf('Recompute every stage in new output directories and keep previous results.\n');
+                    if readChoice('1. Confirm full rebuild   0. Cancel: ', 1) == 0
+                        cancel();
+                    end
+                end
+                output = demoFullPipeline(current, execute);
+                selected = string({output.Manifest.Stages(4:7).Path});
+                offlineAttempt = "";
             case 14
+                [found, saved] = selectPipeline();
+                if found
+                    output = saved;
+                    return
+                end
                 rows = chooseSet(1:3, sets(1:3, selected));
                 baseline = catalog{1}(rows(1));
                 nested = catalog{2}(rows(2));
@@ -280,7 +307,62 @@ end
         cache = containers.Map('KeyType', 'char', 'ValueType', 'any');
         pinned(pinned ~= "" & ~isfolder(pinned)) = "";
         selected(selected ~= "" & ~isfolder(selected)) = "";
+        offlineAttempt = "";
         last = struct();
+    end
+
+    function [found, demo] = selectPipeline()
+        found = false;
+        demo = struct();
+        history = pipelineHistory(options.OutputDirectory);
+        explicit = options.PipelineRun ~= "";
+        if explicit
+            path = finalInternal.resolvePath(options.PipelineRun);
+            history = history(cellfun(@(m) strcmp(m.RunDirectory, path), history));
+        end
+        candidates = {};
+        if ~isempty(history) && training.State == "Verified"
+            key = pipelineKey(options, training.Value, pipelineSource());
+            for i = 1:numel(history)
+                m = history{i};
+                if ~strcmp(m.Status, 'Completed') || ~strcmp(m.Key, key) || ...
+                        ~strcmp(m.TrainingPath, options.TrainingPath)
+                    continue
+                end
+                paths = string({m.Stages(4:6).Path});
+                if any(selected(1:3) ~= "" & selected(1:3) ~= paths)
+                    continue
+                end
+                try
+                    candidates{end+1} = struct('Run', m, 'Assignment', verifyPipelineArtifacts(m)); %#ok<AGROW>
+                catch cause
+                    fprintf(2, 'Skipping pipeline %s (%s).\n', m.RunDirectory, cause.message);
+                end
+            end
+        end
+        if isempty(candidates)
+            assert(~explicit, 'genderRecognition:PipelineSelection', 'The requested pipeline is unavailable or incompatible.');
+            return
+        end
+        idx = 1;
+        if numel(candidates) > 1
+            fprintf('Compatible completed pipelines (newest first):\n');
+            for k = 1:numel(candidates)
+                run = candidates{k}.Run;
+                fprintf('%d. %s  %s\n', k, run.Stages(9).EndedUTC, run.RunDirectory);
+            end
+            if interactive
+                idx = readChoice('Choose pipeline [1], or 0 to cancel: ', numel(candidates), 1);
+                if idx == 0
+                    cancel();
+                end
+            end
+        end
+        m = candidates{idx}.Run;
+        demo = pipelinePresent(m, options, training.Value, candidates{idx}.Assignment, ...
+            @(model, recorded) independent(model, false, true, recorded));
+        selected = [string({m.Stages(4:6).Path}), demo.Independent.OutputDirectory];
+        found = true;
     end
 
     function output = runCV(stage)
@@ -414,8 +496,20 @@ end
         end
     end
 
-    function output = independent(model, evaluate, optional)
-        [attempts, rejected, explicit] = availableAttempts(model);
+    function output = independent(model, evaluate, optional, recorded)
+        pipelineReplay = nargin == 4;
+        if ~pipelineReplay
+            recorded = "";
+        end
+        historical = "";
+        if optional
+            historical = offlineAttempt;
+        end
+        [attempts, rejected, explicit] = availableAttempts(model, false, recorded, historical);
+        if pipelineReplay && explicit && ~isempty(attempts) && ...
+                (string(attempts.Value.Status) ~= "complete" || endsWith(attempts.Path, ".incomplete"))
+            attempts = attempts([]);
+        end
         current = options;
         current.IndependentAttempt = "";
         source = "saved";
@@ -427,15 +521,20 @@ end
             error('genderRecognition:DemoIndependentMismatch', ...
                 'The explicitly selected independent attempt could not be used. %s', rejected);
         end
+        browsed = false;
         if evaluate && ~explicit
-            [current.IndependentAttempt, source] = testingEvaluation(model);
+            [current.IndependentAttempt, source, browsed] = testingEvaluation(model);
+        elseif pipelineReplay && ~explicit && testing == "Unavailable"
+            attempts = attempts(string([attempts.Path]) == recorded);
         elseif optional && ~explicit && ~isempty(attempts) && ...
                 (isfolder(options.TestingPath) || isfile(options.TestingPath))
             audit = demoTestingAudit(model.Value.Info, options.TestingPath);
             attempts = attempts(arrayfun(@(entry) matchesTestingDataset(entry.Value, entry.Path, audit), attempts));
         end
         if current.IndependentAttempt == "" && ~isempty(attempts)
-            attempts = preferSelectedAttempt(attempts);
+            if ~pipelineReplay
+                attempts = preferSelectedAttempt(attempts);
+            end
             idx = pick(attempts, names(4), optional);
             if idx == 0
                 output = independentStatus(model, "Selection Required");
@@ -454,12 +553,18 @@ end
         if output.Status == "complete"
             select(3, model.Path);
             selected(4) = output.OutputDirectory;
+            if browsed
+                offlineAttempt = output.OutputDirectory;
+            elseif evaluate
+                offlineAttempt = "";
+            end
         elseif rejected ~= ""
             fprintf('Saved attempt status: %s\n', rejected);
         end
     end
 
-    function [directory, source] = testingEvaluation(model)
+    function [directory, source, browsed] = testingEvaluation(model)
+        browsed = false;
         info = model.Value.Info;
         fprintf('\nTesting Dataset\nChecking image integrity against the frozen training bundle...\n');
         audit = demoTestingAudit(info, options.TestingPath);
@@ -484,6 +589,7 @@ end
             cancel();
         elseif modeChoice == 4
             directory = saved(pick(saved, "saved testing", false)).Path;
+            browsed = true;
             return
         end
         modes = ["official", "general", "retrospective"];
@@ -546,14 +652,32 @@ end
         output = struct('Context', context, 'Status', lower(status), 'OutputDirectory', "", 'Records', struct([]));
     end
 
-    function [attempts, rejected, explicit] = availableAttempts(model, browse)
+    function [attempts, rejected, explicit] = availableAttempts(model, browse, recorded, historical)
         if nargin < 2
             browse = false;
         end
-        entries = demoCatalog(options, pinned, cache, model);
+        % An explicit offline browse survives ordinary fingerprint filtering.
+        selectorsForTesting = pinned;
+        explicit = pinned(4) ~= "";
+        if nargin == 4 && ~explicit && historical ~= ""
+            selectorsForTesting(4) = historical;
+        end
+        entries = demoCatalog(options, selectorsForTesting, cache, model);
+        if selectorsForTesting(4) ~= "" && ~explicit
+            if entries.State == "Verified" && string(entries.Value.Status) == "complete"
+                attempts = entries;
+                rejected = "";
+                explicit = true;
+                return
+            end
+            entries = demoCatalog(options, pinned, cache, model);
+        end
+        if nargin == 4 && ~explicit && recorded ~= "" && ~any(string([entries.Path]) == recorded)
+            selectorsForTesting(4) = recorded;
+            entries = [entries, demoCatalog(options, selectorsForTesting, cache, model)];
+        end
         attempts = entries([]);
         rejected = "";
-        explicit = pinned(4) ~= "";
         for entry = entries
             if entry.State ~= "Verified"
                 if entry.State ~= "Incompatible" || explicit
@@ -793,9 +917,14 @@ end
             'Training data could not be verified. Check TrainingPath (%s). %s', options.TrainingPath, training.Detail);
     end
 
-    function value = readChoice(prompt, maximum)
+    function value = readChoice(prompt, maximum, default)
         while true
-            value = str2double(strip(string(options.MenuInput(prompt))));
+            entry = strip(string(options.MenuInput(prompt)));
+            if nargin == 3 && entry == ""
+                value = default;
+                return
+            end
+            value = str2double(entry);
             if isscalar(value) && isreal(value) && ismember(value, 0:maximum)
                 return
             end
@@ -837,6 +966,7 @@ fprintf('%s\n', ...
     "12. Run independent testing", "", ...
     "Stage 6 — Presentation", "", ...
     "13. Display and export experimental figures", "14. Run complete demonstration", "", ...
-    "Stage 7 - Result Management", "", "15. Manage and reset experiment results", "", ...
+    "Stage 7 — Experiment Management", "", "15. Manage and reset experiment results", ...
+    "16. Run full experiment pipeline", "", ...
     " 0. Exit", "", "============================================================");
 end

@@ -13,6 +13,7 @@ PR_2026_*.pdf
 /results/
 /results-archive/
 /.results-write.lock
+/.full-pipeline.lock
 /tmp/
 *.mat
 

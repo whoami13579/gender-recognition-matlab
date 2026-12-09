@@ -95,6 +95,7 @@ try
         if options.GeneratePlots
             plotIndependentTestFigures(records, comparison, fullfile(staging, "figures"), frozen.Synthetic);
         end
+        metadata.EvaluationSourceSHA256 = pipelineSource();
         metadata.Status = "complete";
         metadata.OfficialEvaluation = options.EvaluationMode == "official" && integrity.OfficialEligible;
         run.Records = records;

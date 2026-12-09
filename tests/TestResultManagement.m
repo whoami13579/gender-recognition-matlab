@@ -13,6 +13,33 @@ classdef TestResultManagement < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function managesPipelineJournalsAndPreservesUnknownFiles(testCase)
+            run = fullfile(testCase.Output, "demo", "full-pipeline", "run-fixture");
+            mixed = fullfile(testCase.Output, "demo", "full-pipeline", "run-mixed");
+            for path = [run, mixed]
+                diagnostic = fullfile(path, "features", "diagnostics", "pca-fixture");
+                mkdir(diagnostic);
+                writelines("{}", fullfile(path, "pipeline-manifest.json"));
+                writelines("{}", fullfile(diagnostic, "diagnostic.json"));
+            end
+            note = fullfile(mixed, "features", "notes.txt");
+            writelines("keep", note);
+            preview = testCase.manage();
+            testCase.verifyEqual([preview.Runs.Type], "Full pipeline");
+            testCase.verifyEqual([preview.Runs.State], "Corrupt");
+            testCase.verifyTrue(any(contains(preview.Unknown, "notes.txt")));
+            guard = finalInternal.artifactWriteLock("pipeline");
+            testCase.verifyError(@() testCase.manage("archive", Confirmation="ARCHIVE"), 'genderRecognition:ResultsBusy');
+            clear guard
+            archived = testCase.manage("archive", Confirmation="ARCHIVE");
+            testCase.verifyTrue(archived.Changed);
+            testCase.verifyFalse(isfolder(run));
+            testCase.verifyTrue(isfile(note));
+            [~, name] = fileparts(archived.Archive);
+            testCase.manage("restore", Archive=name, Confirmation="RESTORE");
+            testCase.verifyTrue(isfile(fullfile(run, "pipeline-manifest.json")));
+        end
+
         function managesDashboardAndComparisonExports(testCase)
             summary = "demo/figures-fixture";
             comparison = "cross-validation/comparison";

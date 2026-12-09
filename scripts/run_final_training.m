@@ -8,6 +8,7 @@ arguments
     options.OutputDirectory (1,1) string = "results/final-evaluation"
     options.NestedRun (1,1) string = ""
     options.BaselineRun (1,1) string = ""
+    options.RequireRecommendations (1,1) logical = false
     options.Synthetic (1,1) logical = false
     options.Benchmark (1,1) struct = struct('WarmupRuns', 2, 'NumRepeats', 5)
     options.Progress (1,1) function_handle = @(message) []

@@ -9,7 +9,12 @@ outerAssignment = [];
 empty = struct('SourceRevision', "", 'NumFolds', [], 'MeanAccuracy', [], 'StdAccuracy', [], ...
     'MeanAUC', [], 'StdAUC', []);
 comparison = struct('Baseline', empty, 'Nested', empty);
-if options.Synthetic
+requireRecommendations = isfield(options, 'RequireRecommendations') && options.RequireRecommendations;
+if requireRecommendations
+    assert(strlength(options.NestedRun) > 0 && strlength(options.BaselineRun) > 0, ...
+        'genderRecognition:InvalidRecommendation', 'Select both CV runs before final training.');
+end
+if options.Synthetic && ~requireRecommendations
     provenance.Source = "synthetic-fixture-with-documented-configurations";
     for mode = ["Baseline", "Nested"]
         path = options.(mode + "Run");
@@ -28,7 +33,7 @@ if options.Synthetic
 end
 nestedPath = findRun(options.NestedRun, "nested", fingerprint, [], "");
 if strlength(nestedPath) > 0
-    nested = checkedRun(nestedPath, "nested", fingerprint);
+    nested = checkedRun(nestedPath, "nested", fingerprint, options.Synthetic);
     search = nested.Config.Search;
     assert(search.RecommendFinal && search.NumFolds == 4 && search.RandomSeed == 42 && ...
         string(nested.Metadata.FinalSelectionStatus) == "complete", ...
@@ -57,7 +62,7 @@ end
 baselinePath = findRun(options.BaselineRun, "baseline", fingerprint, outerAssignment, ...
     comparison.Nested.SourceRevision);
 if strlength(baselinePath) > 0
-    baseline = checkedRun(baselinePath, "baseline", fingerprint);
+    baseline = checkedRun(baselinePath, "baseline", fingerprint, options.Synthetic);
     assert(isempty(outerAssignment) || isequal(outerAssignment(:), baseline.Partition.SampleToFold(:)), ...
         'genderRecognition:IncompatibleCVRuns', 'Baseline and nested outer partitions differ.');
     outerAssignment = baseline.Partition.SampleToFold;

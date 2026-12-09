@@ -41,7 +41,7 @@ scan(root, "");
                     "independent-test", "general-evaluation", "retrospective-validation", "diagnostics", "demo/cross-validation", ...
                     "demo/cross-validation/baseline", "demo/cross-validation/nested", ...
                     "demo/final-evaluation", "demo/independent-test", "demo/general-evaluation", ...
-                    "demo/retrospective-validation", "demo/diagnostics"])
+                    "demo/retrospective-validation", "demo/diagnostics", "full-pipeline", "demo/full-pipeline"])
                 scan(path, key);
             else
                 unknown(end+1, 1) = key;
@@ -61,7 +61,7 @@ rules = ["^(cross-validation/)?baseline/run-", "Baseline"; ...
     "^(cross-validation/)?nested/run-", "Nested"; "^final-evaluation/run-", "Final models"; ...
     "^((independent-test|general-evaluation|retrospective-validation)/)?attempt-", "Independent test"; ...
     "^diagnostics/pca-", "PCA diagnostic"; ...
-    "^diagnostics/lda-", "LDA diagnostic"; "^figures-", "Figures"];
+    "^diagnostics/lda-", "LDA diagnostic"; "^figures-", "Figures"; "^full-pipeline/run-", "Full pipeline"];
 for k = 1:size(rules, 1)
     if ~isempty(regexp(key, rules(k, 1) + "[A-Za-z0-9_-]+(\.incomplete)?$", 'once'))
         type = rules(k, 2);
@@ -151,14 +151,22 @@ switch kind
     case "CV comparison"
         names = ["baseline-vs-nested.png", "baseline-vs-nested.pdf"];
         dirs = strings(1, 0);
-    otherwise
+    case "Full pipeline"
+        names = ["pipeline-config.json", "pipeline-manifest.json", "pipeline-summary.json", ...
+            "dataset-validation.json", "preparation.mat"];
+        dirs = ["features", "features/diagnostics"];
+        prefix = "^features/diagnostics/(pca|lda)-[A-Za-z0-9_-]+(\.incomplete)?";
+        if folder
+            pattern = prefix + "$";
+        else
+            pattern = prefix + "/(diagnostic\.json|projection\.mat)$";
+        end
+    case "Figures"
+        names = ["nested-search-candidates.png", "nested-search-candidates.pdf", "independent/" + attempt];
         pattern = "^(baseline/|nested/|independent/)?" + charts;
         dirs = ["baseline", "nested", "independent"];
 end
-if kind == "Figures"
-    names = [names, "independent/" + attempt];
-end
-if folder && kind ~= "Final models"
+if folder && ~ismember(kind, ["Final models", "Full pipeline"])
     pattern = "";
 end
 yes = (folder && ismember(key, dirs)) || (~folder && ismember(key, names)) || ...
