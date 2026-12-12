@@ -116,3 +116,7 @@ end
 ## Tests
 
 Run `matlab -batch "run_tests;"` from the repository root, or `run_tests;` in MATLAB. Base MATLAB is sufficient. The suite covers balanced and imbalanced splits, unequal groups, fallback, invalid inputs, and reproducibility. Integration tests create temporary synthetic PNGs and verify image, label, metadata, and feature alignment. The independent test dataset is reserved for final model evaluation.
+
+## Training profiles
+
+General needs at least five subjects per class. Each outer validation fold contains both classes and subjects never cross folds. Therefore the remaining four folds contain at least four subjects per class even for uneven group sizes. The validator constructs each actual inner split and the separate full-training four-fold split (seed 42). Duplicate pixels may still cross inner folds when they did not cross outer folds. No fold count is reduced.

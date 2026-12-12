@@ -309,9 +309,13 @@ classdef TestFinalWorkflow < matlab.unittest.TestCase
                 'GeneratePlots', false, 'Benchmark', quickBenchmark(), ...
                 'Pipeline', struct('PCA', struct('NumComponents', 2), 'MLP', struct('MaxEpochs', 2)), ...
                 'Search', struct('Candidates', candidates));
+            config.TrainingProfile = "synthetic";
             nested = run_cross_validation(testCase.Training, config);
             testCase.assertEqual(nested.Status, "complete");
-            options = struct('Synthetic', false, 'NestedRun', nested.OutputDirectory, 'BaselineRun', "");
+            config.Mode = "baseline";
+            baseline = run_cross_validation(testCase.Training, config);
+            options = struct('Synthetic', true, 'RequireRecommendations', true, ...
+                'NestedRun', nested.OutputDirectory, 'BaselineRun', baseline.OutputDirectory);
             digest = nested.Metadata.Dataset.DecodedSHA256;
             [rows, provenance] = finalInternal.resolveRecommendations(options, digest);
             testCase.verifyEqual(rows(1).Configuration.PCA.NumComponents, 2);

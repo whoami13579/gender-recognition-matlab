@@ -1,4 +1,4 @@
-function plotIndependentTestFigures(records, comparison, directory, synthetic)
+function plotIndependentTestFigures(records, comparison, directory, synthetic, metadata)
 %PLOTINDEPENDENTTESTFIGURES Plot saved testing records and optional CV summaries.
 style = demoPresentation.style([records.Method]);
 names = style.ShortNames;
@@ -12,7 +12,10 @@ end
 [~, tag] = finalInternal.testScope(mode, synthetic);
 [ok, message] = mkdir(directory);
 assert(ok, 'genderRecognition:FinalExportFailed', '%s', message);
-pages = demoPresentation.testingPages(records, tag, struct('Synthetic', synthetic));
+if nargin < 5
+    metadata = struct('Synthetic',synthetic);
+end
+pages = demoPresentation.testingPages(records,tag,metadata);
 pageNames = ["accuracy-auc", "test-roc", "confusion-matrices", "inference-time"];
 for k = 1:numel(pageNames)
     demoPresentation.exportPage(pages(k+1), directory, pageNames(k));
@@ -57,6 +60,9 @@ if synthetic
     scope = "Synthetic fixture training dataset";
 elseif mode == "retrospective"
     scope = "Training dataset";
+end
+if isfield(metadata,'TrainingStats')
+    scope = demoPresentation.trainingSummary(metadata.TrainingStats);
 end
 demoPresentation.chartHeading(layout, "Outer CV vs " + lower(tag), ...
     [scope + " | baseline and nested outer-fold means"; ...

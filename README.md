@@ -1,5 +1,20 @@
 # Gender Recognition Grand Challenge
 
+## Training profiles / 訓練設定
+
+Official is the default course profile. For real datasets with other counts or dimensions, choose **17 → 2 (General)**, then **16 → 1**. Reopen the same profile and paths with **14** for read-only results. Synthetic fixtures require `Synthetic=true` or `TrainingProfile="synthetic"`. Profile and testing mode are independent.
+
+預設 Official 依課程規格檢查。其他真實資料選 **17 → 2（General）**，再選 **16 → 1**。重啟後選回同一設定，以 **14** 唯讀展示。每類至少五人，還要通過實際分折、重複影像與數值秩檢查。第 7 階段只做 Official 測試。若有測試集，General 模型請改用選項 12 單獨評估。
+
+```matlab
+setup;
+run_demo("full", TrainingProfile="general", ShowFigures=false, OutputDirectory="results/general");
+run_demo("complete", TrainingProfile="general", ShowFigures=false, OutputDirectory="results/general");
+```
+
+[Workflow and limits](docs/en/demo-and-oral-presentation.md#training-profiles) · [流程與限制](docs/zh-TW/demo-and-oral-presentation.md#訓練設定)
+
+
 [繁體中文導覽](#繁體中文導覽) · [English overview](#english-overview)
 
 ## Live MATLAB demo · 現場展示

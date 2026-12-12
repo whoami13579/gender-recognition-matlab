@@ -48,13 +48,23 @@ for fold = 1:numel(folds)
         inner{fold} = struct('Folds', innerFolds, 'Partition', innerPartition);
         searchSeconds = searchSeconds + toc(started);
     end
+    baseline = config.Pipeline;
+    if config.TrainingProfile == "general" && config.AdaptivePCA && ~nested
+        prep = fitPreprocessor(imagesTrain,baseline.Preprocessing);
+        try
+            projection = fitPCA(transformImages(prep,imagesTrain));
+        catch cause
+            error('genderRecognition:InfeasibleTraining','PCA outer fold %d: %s',fold,cause.message);
+        end
+        baseline.PCA.NumComponents = projection.NumFeatures;
+    end
     % Rotate the first method across folds, then benchmark serially.
     order = mod((0:numel(methods)-1) + fold - 1, numel(methods)) + 1;
     for m = order
         method = methods(m);
-        fitConfig = config.Pipeline;
+        fitConfig = baseline;
         if nested
-            selection = selectPipelineConfig(imagesTrain, yTrain, innerFolds, method, candidateLists{m});
+            selection = searchFit(imagesTrain,yTrain,innerFolds,method,candidateLists{m},config);
             searches{fold, m} = selection;
             searchSeconds = searchSeconds + selection.Seconds;
             if isempty(selection.SelectedIndex)
@@ -88,7 +98,7 @@ elseif isempty(failures) && config.Search.RecommendFinal
     [finalFolds, finalPartition] = createFolds(y, subjectIDs, innerOptions);
     finalSearch = struct('Folds', finalFolds, 'Partition', finalPartition, 'Selections', []);
     for m = 1:numel(methods)
-        selection = selectPipelineConfig(images, y, finalFolds, methods(m), candidateLists{m});
+        selection = searchFit(images,y,finalFolds,methods(m),candidateLists{m},config);
         finalSearch.Selections = appendRow(finalSearch.Selections, selection);
         recommendations{m} = selection.SelectedConfiguration;
     end
@@ -107,6 +117,31 @@ results = struct('Config', config, 'Methods', methods, 'Folds', folds, 'Partitio
     'Records', records, 'Predictions', predictions, 'Failures', failures, 'Inner', {inner}, ...
     'Searches', {searches}, 'SearchSeconds', searchSeconds, 'FinalSearch', finalSearch, ...
     'Recommendations', handoff, 'Status', status);
+end
+
+function selection = searchFit(images,y,folds,method,candidates,config)
+% Bound defaults by sample counts only. Numerical rank is checked inside each fit.
+adaptive = config.TrainingProfile == "general" && config.AdaptivePCA && ...
+    startsWith(method,"pca-") && ~isfield(config.Search.Candidates,replace(method,"-","_"));
+if adaptive
+    limit = min(arrayfun(@(s) numel(s.TrainIndices),folds)) - 1;
+    if ~isempty(config.Pipeline.Preprocessing.ImageSize) && config.Pipeline.Preprocessing.Grayscale
+        limit = min(limit,prod(config.Pipeline.Preprocessing.ImageSize));
+    end
+    for k = 1:numel(candidates)
+        candidates{k}.PCA.NumComponents = min(limit,candidates{k}.PCA.NumComponents);
+    end
+    [~,keep] = unique(cellfun(@jsonencode,candidates,'UniformOutput',false),'stable');
+    candidates = candidates(keep);
+end
+selection = selectPipelineConfig(images,y,folds,method,candidates);
+if adaptive && isempty(selection.SelectedIndex)
+    fallback = config.Pipeline;
+    fallback.PCA.NumComponents = 1;
+    previousSeconds = selection.Seconds;
+    selection = selectPipelineConfig(images,y,folds,method,[candidates,{fallback}]);
+    selection.Seconds = selection.Seconds + previousSeconds;
+end
 end
 
 function failure = newFailure(method, fold, identifier, reason)

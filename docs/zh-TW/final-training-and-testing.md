@@ -69,3 +69,7 @@ Issue #13 展示可使用 `models = loadFinalModels(trainingRunDirectory);`，�
 四個模型的擬合狀態、16 張驗證影像的預測標籤與連續分數，存取前後皆完全相同。最大絕對與相對分數差異均為零，全域亂數狀態保持不變。LDA + Bayes 的分類器最小，分類器擬合時間最短。本次量測中，PCA + Bayes 的完整流程擬合時間最短。
 
 設定的 `test/` 目錄不存在。本機測試紀錄顯示，套件驗證通過後狀態為 `unavailable`，評估方法數為零，測試載入時間戳留空。正式測試的準確率、ROC、AUC、混淆矩陣與推論時間待補。合成測試已驗證評估、完整性拒絕、結果匯出與重載及圖表重建。Issue #11 的固定基準與巢狀交叉驗證平均準確率皆為 100%，平均 AUC 皆為 1.000。判斷降維後 PCA 的測試表現或 MLP 的效益仍需保留的測試影像。樣本數有限且資料可能同質，解讀時須注意泛化限制。分類器預測的是課程資料提供的標籤，臉部外觀不能建立個人的性別認同。
+
+## 訓練設定
+
+run_final_training 指定 TrainingProfile="general"、BaselineRun 和 NestedRun。資料指紋、設定、分折、搜尋證據和建議檔校驗碼必須相符。真實資料僅 Official 可沿用 Issue 11 的歷史設定。即使測試集為男女各 50 張，General 模型也不能宣稱 Official 成績。請用選項 12 做 General 或 Retrospective 評估。畫面顯示 Male、Female，CSV 保留數字。第 1 版模型沿用原有合成資料旗標與課程數量檢查。無來源證據的舊 CV 保持未驗證。General 訓練的測試紀錄使用第 3 版。

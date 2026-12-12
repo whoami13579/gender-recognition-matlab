@@ -59,6 +59,8 @@ end
 report.Status = "passed";
 try
     finalInternal.checkDatasetProfile(report, "testing", synthetic);
+    assert(~isfield(training,'TrainingProfile') || ~strcmp(training.TrainingProfile,'general'), ...
+        'genderRecognition:UnexpectedDatasetProfile','General-trained models cannot claim Official testing.');
     report.OfficialEligible = ~synthetic;
     report.OfficialEligibilityReason = "Meets the course testing profile and recorded integrity checks.";
     if synthetic

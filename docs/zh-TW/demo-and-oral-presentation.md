@@ -248,3 +248,7 @@ reset_results("delete", Interactive=true);
 批次還原請從預覽傳回的 `Backups` 欄位選擇備份名稱，並提供 `Archive="archive-…"`、`Confirmation="RESTORE"`。批次永久刪除需要 `Confirmation="DELETE"`。缺少確認時只顯示計畫。預設備份存於 Git 忽略的本機 `results-archive/`。位於 `results/` 之外的自訂輸出目錄使用同層的 `<輸出目錄名稱>-archive`。備份記錄原始輸出路徑、時間、原因、檔案大小與 SHA-256 校驗碼，驗證完成後才移開原始產物。程式會檢查路徑與資料目錄是否重疊，並在有實驗正在輸出時阻止異動。
 
 若選項 14 回報 `DemoArtifactMismatch` 或 `DemoMissingArtifact`，先確認訓練路徑、影像內容和選取的 CV folds 是否改變。重置無法判定變更的根本原因。確認資料後，依 **15 → 5 → 6 → 8 → 14** 封存舊結果、重跑 baseline 和 nested CV、訓練最終模型並展示。管理操作本身不會啟動實驗。異動成功後會更新選單的產物狀態，並關閉已開啟的結果 Dashboard。
+
+## 訓練設定
+
+選 17 → 2（General），再選 16 → 1。重啟後選相同設定與路徑，用 14 唯讀展示。選項 15 可先預覽相容性，再封存或還原。更改像素或訓練設定會阻止重用。第 7 階段在測試目錄不存在時跳過，存在時只執行 Official 測試。不符合資格時流程停止，已儲存的模型可用選項 12 另行評估。未完成流程可用 FullMode="resume"，已完成流程用 "reuse"。1,000 張 640 × 640 RGB uint8 的原始像素約需 1.14 GiB，共有 499,500 對影像。此為估算，未計入 SVD、內層反覆訓練及 MATLAB 額外開銷。

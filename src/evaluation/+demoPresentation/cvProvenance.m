@@ -25,7 +25,9 @@ if isfield(dataset, 'MatchesExpectedProfile')
         end
     end
 end
-if isfield(dataset, 'NumImages')
+if isfield(dataset,'TrainingProfile')
+    scope = demoPresentation.trainingSummary(dataset);
+elseif isfield(dataset, 'NumImages')
     scope = scope + " (" + dataset.NumImages + " images)";
 end
 source = scope + " | " + numel(run.Folds) + " outer validation folds";

@@ -33,8 +33,23 @@ end
 while true
     refresh();
     showStatus();
-    showMenu();
-    menuChoice = readChoice('Choice: ', 16);
+    showMenu(options.TrainingProfile);
+    menuChoice = readChoice('Choice: ', 17);
+    if menuChoice == 17
+        profiles = ["official","general","synthetic"];
+        idx = readChoice('1 Official, 2 General, 3 Synthetic, 0 Cancel: ', 3);
+        if idx > 0 && idx ~= 3 && ~isempty(fieldnames(options.SyntheticCVOverrides))
+            fprintf('Fixture overrides require Synthetic. Restart without SyntheticCVOverrides to switch.\n');
+        elseif idx > 0
+            options.TrainingProfile = profiles(idx);
+            options.Synthetic = idx == 3;
+            selected = pinned;
+            offlineAttempt = "";
+            last = struct();
+            cache = containers.Map('KeyType','char','ValueType','any');
+        end
+        continue
+    end
     if menuChoice == 0
         for selectorIndex = 1:4
             result.(selectors(selectorIndex)) = selected(selectorIndex);
@@ -286,7 +301,7 @@ end
             end
             try
                 report = reset_results(actions(choice), TrainingPath=configuredTraining, ...
-                    TestingPath=configuredTesting, OutputDirectory=root, Synthetic=options.Synthetic, ...
+                    TestingPath=configuredTesting, OutputDirectory=root, TrainingProfile=options.TrainingProfile, ...
                     Interactive=true, MenuInput=options.MenuInput, Verbosity=options.Verbosity);
                 if report.Changed
                     invalidateResults();
@@ -599,6 +614,8 @@ end
             '%s %s. %s [%s]', context, audit.Status, audit.Reason, audit.ErrorID);
         if mode == "official"
             finalInternal.checkDatasetProfile(audit, "testing", info.Synthetic);
+            assert(info.Synthetic || audit.OfficialEligible,'genderRecognition:UnexpectedDatasetProfile', ...
+                '%s',audit.OfficialEligibilityReason);
         elseif mode == "retrospective"
             fprintf('Retrospective validation is for a historical dataset explicitly selected by the operator.\n');
         end
@@ -947,7 +964,7 @@ function same = samePath(a, b)
 same = a == b || (ispc && strcmpi(a, b));
 end
 
-function showMenu()
+function showMenu(profile)
 fprintf('%s\n', ...
     "============================================================", ...
     "           Gender Recognition Grand Challenge", ...
@@ -967,6 +984,6 @@ fprintf('%s\n', ...
     "Stage 6 — Presentation", "", ...
     "13. Display and export experimental figures", "14. Run complete demonstration", "", ...
     "Stage 7 — Experiment Management", "", "15. Manage and reset experiment results", ...
-    "16. Run full experiment pipeline", "", ...
+    "16. Run full experiment pipeline", "17. Training profile [" + profile + "]", "", ...
     " 0. Exit", "", "============================================================");
 end

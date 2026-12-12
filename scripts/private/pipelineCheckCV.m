@@ -4,7 +4,13 @@ options.BaselineRun = path;
 options.NestedRun = path;
 run = demoCV(mode, options);
 verifyDemoArtifacts(run, struct('OutputDirectory', ""), [], training, false);
-expected = crossValidationConfig(options.SyntheticCVOverrides);
+settings = options.SyntheticCVOverrides;
+settings.TrainingProfile = options.TrainingProfile;
+expected = crossValidationConfig(settings);
+if options.TrainingProfile == "general"
+    assert(run.Config.AdaptivePCA && strcmp(run.Config.TrainingProfile,'general'), ...
+        'genderRecognition:DemoArtifactMismatch','General pipeline needs adaptive default PCA.');
+end
 for field = ["Pipeline","Partition","Search","Benchmark"]
     assert(isequaln(run.Config.(field), jsondecode(jsonencode(expected.(field)))), ...
         'genderRecognition:DemoArtifactMismatch', 'Incompatible %s configuration in %s.', field, path);

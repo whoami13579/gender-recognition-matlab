@@ -90,3 +90,7 @@ mlpModel = fitMLP(Z, y, config);
 從儲存庫根目錄在 MATLAB 執行 `run_tests;`，或在終端機執行 `matlab -batch "run_tests;"`。測試使用程式產生的合成影像，並由 MATLAB 測試 fixture 清理暫存資料夾。測試涵蓋驗證、中繼資料對應、向量順序及重現性。
 
 第 1 章 §1.2、§1.3 對應合併講義 PDF 第 12、25–29 頁，涵蓋辨識流程與特徵表示。請見[講義對照與系統架構](lecture-reference.md)與[正式專題說明](project-requirements.md)。
+
+## 訓練設定
+
+訓練目錄只放 man_<person>_<image>.png 與 woman_<person>_<image>.png，兩個編號均為數字，前置零不區分樣本。可混用尺寸不同、不透明的灰階與 RGB PNG，預設轉成 64 × 64、範圍 [0,1] 的灰階 double。無效檔案會中止訓練。資料報告記錄類別與受試者統計、尺寸、型別和解碼後 SHA-256。標籤衝突或跨折完全重複會阻止 General CV。16 × 16 縮圖 RMSE 不超過 0.02 的近似影像另列為診斷。

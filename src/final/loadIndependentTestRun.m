@@ -6,7 +6,7 @@ assert(~endsWith(directory, ".incomplete"), 'genderRecognition:IncompleteIndepen
 [metadata, stage] = finalInternal.readTestMetadata(directory);
 assert(string(metadata.Status) == "complete", ...
     'genderRecognition:IncompleteIndependentTest', 'Expected a completed test attempt.');
-isCurrent = metadata.SchemaVersion == 2;
+isCurrent = metadata.SchemaVersion >= 2;
 resultsPath = fullfile(directory, "evaluation-results.json");
 integrityPath = fullfile(directory, "dataset-integrity.json");
 predictionPath = fullfile(directory, "predictions.mat");
@@ -26,6 +26,10 @@ assert(isequal([records.Method], methods) && numel(unique(methods)) == numel(met
     metadata.CompletedMethods == numel(methods) && (~metadata.OfficialEvaluation || ...
     (metadata.BatchSize == 100 && all(arrayfun(@(r) isequal(sum(r.ConfusionMatrix, 2), [50; 50]), records)))), ...
     'genderRecognition:FinalArtifactInvalid', 'The test records disagree with their metadata.');
+if isfield(metadata,'TrainingStats')
+    assert(all([records.NumTrainingSamples] == metadata.TrainingStats.NumImages), ...
+        'genderRecognition:FinalArtifactInvalid','Test records have inconsistent training counts.');
+end
 dataset = struct('Integrity', struct(), 'Predictions', struct([]), 'Samples', table(), 'ImageHashes', strings(0, 1));
 if isfile(integrityPath)
     dataset.Integrity = jsondecode(fileread(integrityPath));

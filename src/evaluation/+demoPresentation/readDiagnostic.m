@@ -8,6 +8,9 @@ assert(meta.SchemaVersion == 1 && string(meta.Kind) == kind && ...
 path = fullfile(directory, 'projection.mat');
 assert(strcmpi(meta.SHA256, finalInternal.checksum(path, true)));
 saved = load(path, 'data');
+if isfield(meta,'TrainingProfile')
+    assert(strcmp(meta.TrainingProfile,saved.data.TrainingProfile));
+end
 validate(saved.data, meta, kind);
 data = saved.data;
 end

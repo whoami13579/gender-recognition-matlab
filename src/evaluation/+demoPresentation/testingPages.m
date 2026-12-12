@@ -54,6 +54,9 @@ pages = [overview, ...
         "Full pipeline includes preprocessing, projection, and classification. Mean per image uses the mean batch time."; ...
         "Throughput divides batch size by median pipeline time. Disk reads and model loading are excluded."], time), ...
     demoPresentation.page("Dataset Analysis", [0 0], [], paths, datasetTable(metadata, integrity, numClasses))];
+if isfield(metadata,'TrainingStats')
+    source = source + " | " + demoPresentation.trainingSummary(metadata.TrainingStats);
+end
 pages = demoPresentation.withProvenance(pages, context, source);
 
     function drawMetrics(ax)
