@@ -24,13 +24,15 @@ arguments
     options.Verbosity (1,1) string {mustBeMember(options.Verbosity, ["", "summary", "detailed", "debug"])} = ""
     options.FoldDetails (1,1) logical = false
     options.FoldROC (1,1) logical = false
-    options.Synthetic (1,1) logical = false
+    options.Synthetic (1,1) logical
+    options.TrainingProfile (1,1) string = ""
     options.DiscoverDefaultRuns (1,1) logical = true
     options.MenuInput (1,1) function_handle = @readDemoInput
     options.ImagePicker (1,1) function_handle = @pickDemoImage
     options.CancelRequested (1,1) function_handle = @() false
     options.SyntheticCVOverrides (1,1) struct = struct()
 end
+options = finalInternal.trainingOptions(options);
 if options.Verbosity == ""
     options.Verbosity = defaultVerbosity(action);
 elseif options.Verbosity ~= "summary"
@@ -100,6 +102,7 @@ switch action
     case {"baseline", "nested"}
         destination = fullfile(finalInternal.resolvePath(options.OutputDirectory), "cross-validation");
         overrides = options.SyntheticCVOverrides;
+        overrides.TrainingProfile = options.TrainingProfile;
         overrides.Mode = action;
         overrides.OutputDirectory = destination;
         overrides.GeneratePlots = false;
@@ -117,7 +120,7 @@ switch action
         destination = fullfile(finalInternal.resolvePath(options.OutputDirectory), "final-evaluation");
         demo.Final = run_final_training(options.TrainingPath, OutputDirectory=destination, ...
             BaselineRun=baseline.OutputDirectory, NestedRun=nested.OutputDirectory, ...
-            Synthetic=options.Synthetic, Progress=@showProgress);
+            TrainingProfile=options.TrainingProfile, Progress=@showProgress);
         if options.ShowFigures
             current = options;
             current.FinalRun = demo.Final.OutputDirectory;

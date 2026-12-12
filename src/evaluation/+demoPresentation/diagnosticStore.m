@@ -13,6 +13,9 @@ if action == "save"
     manifest = struct('SchemaVersion', 1, 'Kind', kind, 'DatasetSHA256', data.DatasetSHA256, ...
         'Revision', data.Revision, 'Scope', data.Scope, 'NumSamples', data.NumSamples, ...
         'Preprocessing', data.Preprocessing, 'ImageSize', data.ImageSize);
+    if isfield(data,'TrainingProfile')
+        manifest.TrainingProfile = data.TrainingProfile;
+    end
     file = fullfile(stage, 'projection.mat');
     save(file, 'data', '-v7');
     manifest.SHA256 = finalInternal.checksum(file, true);

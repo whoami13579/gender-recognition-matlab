@@ -25,6 +25,9 @@ pages = [demoPresentation.page("Model size and complexity", [1 3], @drawSizes, .
     demoPresentation.page("Training time", [1 1], @(ax) demoPresentation.methodBars(ax, times, ...
     "Median in-memory fit (ms)", [], scopes, [], methods), ...
     "Fit time per in-memory run | " + info.Benchmark.NumRepeats + " repeats | " + info.Benchmark.WarmupRuns + " warm-ups")];
+if isfield(info,'TrainingStats')
+    note = demoPresentation.trainingSummary(info.TrainingStats) + " | " + height(stats) + " verified frozen models";
+end
 pages = demoPresentation.withProvenance(pages, "Final full-training models", note);
 if isempty(independent) || independent.Status ~= "complete"
     pages(end+1) = demoPresentation.page("Frozen-model inference", [0 0], [], ...

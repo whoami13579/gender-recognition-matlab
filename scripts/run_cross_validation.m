@@ -1,9 +1,17 @@
-function results = run_cross_validation(trainingPath, overrides, progress)
+function results = run_cross_validation(trainingPath, overrides, progress, options)
 %RUN_CROSS_VALIDATION Run a baseline or nested experiment using training PNGs.
 arguments
     trainingPath = []
     overrides = struct()
     progress (1,1) function_handle = @(message) []
+    options.TrainingProfile (1,1) string = ""
+    options.Synthetic (1,1) logical
+end
+if options.TrainingProfile ~= "" || isfield(options,'Synthetic')
+    options = finalInternal.trainingOptions(options);
+    assert(~isfield(overrides,'TrainingProfile') || strcmpi(overrides.TrainingProfile,options.TrainingProfile), ...
+        'genderRecognition:DemoDataScope','Conflicting training profiles.');
+    overrides.TrainingProfile = options.TrainingProfile;
 end
 root = fileparts(fileparts(mfilename('fullpath')));
 config = crossValidationConfig(overrides);
@@ -17,13 +25,25 @@ assert(isfolder(trainingPath), 'genderRecognition:InvalidDatasetPath', ...
 config.TrainingPath = trainingPath;
 started = tic;
 metadata = describeRun(root);
-[images, y, subjects, samples] = loadDataset(trainingPath);
-metadata.Dataset = describeDataset(root, trainingPath, images, y, subjects, samples);
-if metadata.Dataset.RepositoryTrainingPath && ~metadata.Dataset.MatchesExpectedProfile
-    warning('genderRecognition:UnexpectedTrainingProfile', ...
-        'The repository training folder differs from the documented official profile. Review Dataset metadata.');
+[images, index, report] = finalInternal.loadImages(trainingPath);
+[report,assignment] = finalInternal.validateTraining(report,index,config);
+if config.TrainingProfile == "general"
+    report = finalInternal.trainingDiagnostics(report,images,index,assignment);
 end
+report.RepositoryTrainingPath = strcmp(trainingPath,fullfile(root,'train'));
+metadata.Dataset = report;
+metadata.ExperimentSchemaVersion = 2;
+y = index.Labels;
+subjects = index.Subjects;
 results = crossValidatePipelines(images, y, subjects, config, progress);
+if config.TrainingProfile == "general"
+    if ~isempty(results.Failures)
+        issue = results.Failures(1);
+        error('genderRecognition:InfeasibleTraining','%s outer fold %d: %s',issue.Method,issue.FoldNumber,issue.Reason);
+    end
+    assert(results.Status == "complete" && (isempty(results.FinalSearch) || results.FinalSearch.Status == "complete"), ...
+        'genderRecognition:InfeasibleTraining','No eligible configuration for every method. Check rank and class means.');
+end
 metadata.Status = results.Status;
 metadata.ExpectedRecords = numel(results.Methods) * numel(results.Folds);
 metadata.CompletedRecords = numel(results.Records);
@@ -67,21 +87,4 @@ metadata = struct('ExperimentSchemaVersion', 1, 'TimestampUTC', string(datetime(
     'Processor', strtrim(processor), 'ThreadLimit', maxNumCompThreads, ...
     'ExecutionOrder', "Serial ascending folds, fixed method list cyclically rotated by fold; " + ...
     "complete fit before training stages; complete inference before inference stages.");
-end
-
-function dataset = describeDataset(root, path, images, y, subjects, samples)
-[~, first, groups] = unique(subjects, 'stable');
-imageCounts = accumarray(groups, 1);
-classCounts = [nnz(y == 0), nnz(y == 1)];
-subjectCounts = [nnz(y(first) == 0), nnz(y(first) == 1)];
-shapes = unique([samples.Height samples.Width samples.Channels], 'rows');
-official = isequal(classCounts, [100 100]) && isequal(subjectCounts, [50 50]) && ...
-    all(imageCounts == 2) && isequal(shapes, [640 640 3]);
-fingerprint = fingerprintDecodedDataset(images, samples);
-repoTraining = fullfile(root, 'train');
-isRepositoryPath = isfolder(repoTraining) && strcmp(path, finalInternal.resolvePath(repoTraining));
-dataset = struct('RepositoryTrainingPath', isRepositoryPath, 'MatchesExpectedProfile', official, ...
-    'NumImages', numel(images), 'ClassCounts', classCounts, 'SubjectCounts', subjectCounts, ...
-    'ImagesPerSubjectValues', unique(imageCounts).', 'ImageShapes', shapes, ...
-    'PixelTypes', unique(samples.PixelType).', 'DecodedSHA256', fingerprint);
 end

@@ -28,7 +28,7 @@ for k = 1:numel(runs)
             runs(k).Detail = detail;
         elseif isempty(training)
             runs(k).Detail = "Training data could not be verified: " + trainingError;
-        elseif identity.SampleCount == training.SampleCount && identity.Synthetic == training.Synthetic && ...
+        elseif identity.SampleCount == training.SampleCount && finalInternal.recordedProfile(identity) == finalInternal.recordedProfile(training) && ...
                 strcmpi(identity.Digest, training.Digest)
             mismatch = "";
             if isfield(identity, 'DiagnosticManifest')
@@ -140,21 +140,28 @@ detail = "Figure export has no dataset provenance.";
 switch type
     case {"Baseline", "Nested"}
         meta = jsondecode(fileread(fullfile(path, "experiment-metadata.json")));
-        options.Synthetic = ~meta.Dataset.MatchesExpectedProfile;
+        options.TrainingProfile = finalInternal.recordedProfile(meta.Dataset);
+        options.Synthetic = options.TrainingProfile == "synthetic";
         stage = 1 + (type == "Nested");
         [value, detail] = demoCatalogStage(stage, path, options, []);
         identity = datasetIdentity(meta.Dataset.DecodedSHA256, meta.Dataset.NumImages, options.Synthetic);
+        identity.TrainingProfile = options.TrainingProfile;
     case "Final models"
         frozen = jsondecode(fileread(fullfile(path, "frozen-configurations.json")));
+        options.TrainingProfile = finalInternal.recordedProfile(frozen);
         options.Synthetic = frozen.Synthetic;
         [value, detail] = demoCatalogStage(3, path, options, []);
         value = rmfield(value, 'Pipelines');
         info = value.Info;
         identity = datasetIdentity(info.TrainingDecodedSHA256, info.NumTrainingSamples, info.Synthetic);
+        identity.TrainingProfile = options.TrainingProfile;
     case {"PCA diagnostic", "LDA diagnostic"}
         kind = lower(extractBefore(type, " "));
         [~, meta] = demoPresentation.readDiagnostic(path, kind);
         identity = datasetIdentity(meta.DatasetSHA256, meta.NumSamples, endsWith(string(meta.Scope), " | Synthetic fixture"));
+        if isfield(meta,'TrainingProfile')
+            identity.TrainingProfile = meta.TrainingProfile;
+        end
         identity.DiagnosticManifest = meta;
         detail = "Validated projection | source commit " + string(meta.Revision);
     case "Full pipeline"

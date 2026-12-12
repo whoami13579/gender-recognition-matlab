@@ -496,9 +496,9 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             [~, ~, ~, overrides] = cvFixture();
             overrides = nestedConfig(overrides);
             config.SyntheticCVOverrides = overrides;
-            [log, menu] = scriptedMenu(config, ["wrong", "17", "5", "0", "14", ...
+            [log, menu] = scriptedMenu(config, ["wrong", "18", "5", "0", "14", ...
                 "1", "2", "3", "4", "5", "1", "6", "1", "8", "1", "14", "0", "0"]);
-            for expected = ["Enter a number from 0 to 16", "Cancelled", "Returning to the main menu", ...
+            for expected = ["Enter a number from 0 to 17", "Cancelled", "Returning to the main menu", ...
                     "No compatible saved", "Part A", "Part D", "dataset unavailable", ...
                     "1. Analyze training dataset", "2. Analyze five-fold partitioning", ...
                     "3. Analyze PCA features", "4. Analyze Fisher LDA features", ...
@@ -707,9 +707,10 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
                 testCase.verifyNotEmpty(findall(preview, 'Type', 'image'));
                 selector.Value = char(attempt.Records(1).Method);
                 selector.ValueChangedFcn(selector, []);
+                prediction = attempt.Dataset.Predictions(1);
+                testCase.verifyEqual(tableHandle.Data.(prediction.Method + " prediction"),labels(1 + prediction.Predictions));
                 filter.Value = 'incorrect';
                 filter.ValueChangedFcn(filter, []);
-                prediction = attempt.Dataset.Predictions(1);
                 testCase.verifyEqual(tableHandle.Data.Sample, find(prediction.Labels ~= prediction.Predictions));
                 filter.Value = 'correct';
                 filter.ValueChangedFcn(filter, []);
@@ -1039,6 +1040,8 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             % Course-profile and official metadata fixtures exercise labels only.
             course = result.Baseline;
             course.Metadata.Dataset.MatchesExpectedProfile = true;
+            course.Metadata.Dataset.TrainingProfile = "official";
+            course.Metadata.Dataset.Synthetic = false;
             [stage, scope] = demoPresentation.cvProvenance(course);
             testCase.verifyEqual(stage, "Baseline CV");
             testCase.verifyTrue(startsWith(scope, "Course-profile training dataset"));
