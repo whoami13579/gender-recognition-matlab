@@ -15,7 +15,7 @@ filter = uidropdown(grid, 'Items', ["All images", "Correct predictions", "Incorr
     "Methods disagree"], 'ItemsData', ["all", "correct", "incorrect", "disagree"], ...
     'Tag', 'testing-result-filter', 'Tooltip', 'Filter predictions');
 count = uilabel(grid, 'Tag', 'testing-filter-count');
-note = uilabel(grid, 'Text', "Labels: 0 male, 1 female. Scores are raw classifier outputs with method-specific scales.", ...
+note = uilabel(grid, 'Text', "Ground truth and predictions show Male or Female. Scores are raw classifier outputs with method-specific scales.", ...
     'WordWrap', 'on');
 note.Layout.Column = [1 3];
 predictionTable = uitable(grid, 'Tag', 'testing-prediction-table', 'FontSize', 13);
@@ -38,6 +38,11 @@ render();
             method = "";
         end
         rows = testingPredictionTable(dataset.Predictions, filenames, method, string(filter.Value));
+        columns = string(rows.Properties.VariableNames);
+        labels = ["Male"; "Female"];
+        for column = columns(columns == "Ground truth" | endsWith(columns, " prediction"))
+            rows.(column) = reshape(labels(1 + double(rows.(column))), [], 1);
+        end
         predictionTable.Data = rows;
         predictionTable.ColumnWidth = repmat({'auto'}, 1, width(rows));
         count.Text = height(rows) + " of " + metadata.BatchSize + " images";

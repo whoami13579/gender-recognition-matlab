@@ -695,6 +695,13 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
                 selector = findall(fig, 'Tag', 'testing-method-filter');
                 filter = findall(fig, 'Tag', 'testing-result-filter');
                 testCase.verifyEqual(height(tableHandle.Data), attempt.NumEvaluationSamples);
+                labels = ["Male"; "Female"];
+                testCase.verifyEqual(tableHandle.Data.("Ground truth"), labels(1 + attempt.Dataset.Predictions(1).Labels));
+                for item = reshape(attempt.Dataset.Predictions, 1, [])
+                    testCase.verifyEqual(tableHandle.Data.(item.Method + " prediction"), labels(1 + item.Predictions));
+                    testCase.verifyEqual(tableHandle.Data.(item.Method + " score"), item.Scores);
+                end
+                allRows = tableHandle.Data;
                 tableHandle.CellSelectionCallback(tableHandle, struct('Indices', [1 1]));
                 preview = findall(fig, 'Tag', 'testing-image-preview');
                 testCase.verifyNotEmpty(findall(preview, 'Type', 'image'));
@@ -714,7 +721,7 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
                 movefile(config.TestingPath, config.TestingPath + "-offline");
                 offline = demoPresentation.showTestingDashboard(attempt.OutputDirectory, config.OutputDirectory);
                 rows = findall(offline, 'Tag', 'testing-prediction-table');
-                testCase.verifyEqual(height(rows.Data), attempt.NumEvaluationSamples);
+                testCase.verifyEqual(rows.Data, allRows);
                 movefile(config.TestingPath + "-offline", config.TestingPath);
             end
             config.ShowFigures = false;
