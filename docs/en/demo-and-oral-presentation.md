@@ -64,7 +64,7 @@ run_demo;
 
 ### Build or resume a complete experiment
 
-Choose **16**, then **1** (or Enter). The nine stages validate the training set, prepare grouped folds, save full-training PCA and LDA diagnostics, run baseline and nested CV, fit four final models from the verified recommendations, check the independent set, export PNG/PDF figures and present the results. CV fits its own preprocessing and projections inside each training split.
+Choose **16 → 1 → 1** (Official training → Reuse), or **16 → 2 → 1** for General training. Select the profile before the execution mode; both selectors offer 0 to cancel. The nine stages validate the training set, prepare grouped folds, save full-training PCA and LDA diagnostics, run baseline and nested CV, fit four final models from the verified recommendations, check the independent set, export PNG/PDF figures and present the results. CV fits its own preprocessing and projections inside each training split.
 
 | Mode | Use |
 | --- | --- |
@@ -72,11 +72,11 @@ Choose **16**, then **1** (or Enter). The nine stages validate the training set,
 | **2 · Resume** | After a failure, fix the reported cause and resume the newest compatible incomplete run with the same paths. Verified stage outputs remain available. |
 | **3 · Rebuild** | Confirm a fresh run, for example after replacing the training data. Earlier output directories remain available. |
 
-In the MATLAB desktop, select **Cancel** in the progress window to return to the menu at the next stage, CV fold or model checkpoint. Use **16 → 2** to resume. Batch callers can supply a `CancelRequested` function that returns true to request the same cancellation.
+In the MATLAB desktop, select **Cancel** in the progress window to return to the menu at the next stage, CV fold or model checkpoint. Use **16 → the recorded training profile → 2** to resume. Batch callers can supply a `CancelRequested` function that returns true to request the same cancellation.
 
 Each run writes its configuration, manifest and summary to a new directory under `OutputDirectory/full-pipeline`. The manifest records stage status, timings, artifact paths, checksums and errors. Use **15** to preview the runs, archive them or restore them to their original paths. A manifest can refer to an earlier run or an explicitly selected artifact outside the output directory. Back up those external artifacts separately. On replay, **14** checks the referenced files and their dependencies before opening the dashboard.
 
-Option **16** uses Official mode. With an absent holdout, Stage 7 records **Skipped**. An invalid or overlapping holdout causes a failure. If you add testing data later, evaluate it with **12**. After restarting MATLAB, use the same training and output paths and choose **14**. It can display a separately saved evaluation for the same frozen models when the configured test dataset matches its fingerprint. The original manifest and exports retain their recorded Stage 7 provenance. The menu asks you to choose among multiple compatible attempts. Use Option **12** to browse historical or offline evaluations, or pass `IndependentAttempt` explicitly in batch mode. Batch replay selects the newest compatible pipeline unless you provide `PipelineRun`.
+Option **16** selects a training profile independently of the testing evaluation mode. Stage 7 requests Official independent testing for a present holdout. With an absent holdout, Stage 7 records **Skipped**. An invalid or overlapping holdout causes a failure. If you add testing data later, evaluate it with **12**. After restarting MATLAB, use the same training and output paths and choose **14**. It can display a separately saved evaluation for the same frozen models when the configured test dataset matches its fingerprint. The original manifest and exports retain their recorded Stage 7 provenance. The menu asks you to choose among multiple compatible attempts. Use Option **12** to browse historical or offline evaluations, or pass `IndependentAttempt` explicitly in batch mode. Batch replay selects the newest compatible pipeline unless you provide `PipelineRun`.
 
 ```matlab
 setup;
@@ -251,4 +251,15 @@ If option 14 reports `DemoArtifactMismatch` or `DemoMissingArtifact`, verify the
 
 ## Training profiles
 
-Choose 17 → 2 (General), then 16 → 1. After restarting, select the same profile and paths, then 14 for read-only playback. Option 15 previews compatibility before archiving or restoring. Changing a pixel or the profile prevents active reuse. Stage 7 skips an absent test path and requests Official testing for a present one. Ineligible tests stop the pipeline after the models are saved. Use option 12 separately. FullMode="resume" needs an incomplete run. Use "reuse" for completed runs. At 1,000 images of 640 × 640 RGB uint8, raw pixels alone require about 1.14 GiB. There are 499,500 unordered pairs. These are estimates excluding SVD, repeated inner fits and MATLAB overhead.
+Choose 16 → 2 → 1 (General → Reuse). After restarting, keep the same training and output paths and choose 14 directly for read-only playback; the recorded profile is discovered automatically. Option 15 previews compatibility before archiving or restoring. Changing a pixel or the profile prevents active reuse. Stage 7 skips an absent test path and requests Official testing for a present one. Ineligible tests stop the pipeline after the models are saved. Use option 12 separately. FullMode="resume" needs an incomplete run. Use "reuse" for completed runs. At 1,000 images of 640 × 640 RGB uint8, raw pixels alone require about 1.14 GiB. There are 499,500 unordered pairs. These are estimates excluding SVD, repeated inner fits and MATLAB overhead.
+
+
+### Saved training profile discovery
+
+Option 14 verifies saved experiments across Official and General training profiles against the current decoded dataset fingerprint, configuration, artifact digests and frozen-model handoff. A sole compatible pipeline is selected automatically; multiple compatible pipelines require a menu selection showing the recorded profile. General is never relabeled Official. Synthetic fixtures are only eligible in an explicitly selected Synthetic session. Opening the demonstration does not update manifests or run CV, training, search or testing.
+
+Option 12 similarly discovers compatible frozen models across real-data profiles, then asks for a separate testing evaluation mode. Manual training options 5, 6 and 8 retain the session profile; if it cannot validate the dataset, they request profile selection. Cancelling a selector leaves the session unchanged. Option 15 still manages artifacts under the current session profile.
+
+Explicit batch profiles remain supported: `run_demo("full", TrainingProfile="general")` and `run_demo("complete", TrainingProfile="general")`. Omit TrainingProfile for automatic real-profile discovery in `complete`; explicit profiles restrict discovery. Multiple batch pipelines retain newest-first selection; use `PipelineRun` to pin one.
+
+An explicit Synthetic session with all three training artifact selectors (`BaselineRun`, `NestedRun`, `FinalRun`) may still replay verified fixture artifacts when the training directory is missing. This preserves offline fixture demonstrations without reading images; it does not enable automatic discovery of Synthetic results or relax real-data fingerprint checks.

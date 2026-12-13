@@ -1,5 +1,56 @@
 classdef TestTrainingProfiles < matlab.unittest.TestCase
     methods (Test)
+        function profileCancellationIsTransactional(t)
+            folder = t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            root = string(folder.Folder);
+            training = fullfile(root,"training");
+            mkdir(training);
+            cvFixture(training);
+            args = {'TrainingPath',training,'TestingPath',fullfile(root,"absent"), ...
+                'OutputDirectory',fullfile(root,"runs"),'DiscoverDefaultRuns',false, ...
+                'ShowFigures',false,'Verbosity',"summary"};
+            [text,menu] = captureProfileMenu(args,["17","16","0","16","2","0", ...
+                "16","2","3","0","5","0","6","0","8","0","0"]);
+            t.verifySubstring(text,"Enter a number from 0 to 16.");
+            t.verifyEqual(menu.TrainingProfile,"official");
+            t.verifyEmpty(fieldnames(menu.LastResult));
+            t.verifyEqual([menu.BaselineRun,menu.NestedRun,menu.FinalRun],repmat("",1,3));
+            t.verifyFalse(isfolder(fullfile(root,"runs")));
+        end
+
+        function officialMenuReuseAndProfileIsolation(t)
+            folder = t.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
+            root = string(folder.Folder);
+            training = fullfile(root,"training");
+            mkdir(training);
+            % Generated contract fixture, not evidence of real-world recognition accuracy.
+            stream = RandStream('mt19937ar','Seed',124);
+            labels = ["man","woman"];
+            for label = 1:2
+                for subject = 1:50
+                    for view = 1:2
+                        small = uint8(randi(stream,[10 170],8,8) + 40*(label-1));
+                        pixels = repmat(kron(small,ones(80,'uint8')),1,1,3);
+                        imwrite(pixels,fullfile(training,labels(label)+"_"+subject+"_"+view+".png"));
+                    end
+                end
+            end
+            args = {'TrainingPath',training,'TestingPath',fullfile(root,"absent"), ...
+                'OutputDirectory',fullfile(root,"runs"),'DiscoverDefaultRuns',false, ...
+                'ShowFigures',false,'Verbosity',"summary"};
+            menu = run_demo("menu",args{:},MenuInput=profileInputs(["16","1","1","0"]));
+            t.assertTrue(isfield(menu.LastResult,'Manifest'));
+            original = menu.LastResult;
+            t.verifyEqual(original.Manifest.TrainingProfile,"official");
+            guards = profileBlock(root,["run_cross_validation","run_final_training"]);
+            [text,menu] = captureProfileMenu(args,["16","1","1","16","2","1","0"]);
+            t.verifySubstring(text,"Read-only replay attempted computation");
+            t.verifyEqual(menu.TrainingProfile,"official");
+            t.verifyEqual(menu.LastResult.Final.ManifestSHA256,original.Final.ManifestSHA256);
+            t.verifyEqual([menu.LastResult.Manifest.Stages(4:6).Status],repmat("Reused",1,3));
+            clear guards
+        end
+
         function profileConflictsAndUnknownLegacy(t)
             t.verifyError(@() run_demo("full",TrainingProfile="general",Synthetic=true), ...
                 'genderRecognition:DemoDataScope');
@@ -115,14 +166,70 @@ classdef TestTrainingProfiles < matlab.unittest.TestCase
             imwrite(uint8(reshape(1:100,10,10)),fullfile(holdout,"woman_99_1.png"));
             t.verifyError(@() run_demo("full",args{:}),'genderRecognition:UnexpectedDatasetProfile');
             movefile(holdout,fullfile(root,"offline"));
-            run = run_demo("full",args{:},FullMode="resume");
+            menu = run_demo("menu",args{:},MenuInput=profileInputs(["16","2","2","0"]));
+            run = menu.LastResult;
+            t.verifyEqual(menu.TrainingProfile,"general");
             t.verifyEqual(run.Manifest.Stages(6).Status,"Reused");
             t.verifyEqual(run.Manifest.Status,"Completed");
             t.verifyEqual(run.Manifest.Stages(7).Status,"Skipped");
+            % A new default (Official) session must find the General experiment without fitting.
+            fresh = args;
+            fresh(3:4) = []; % Deliberately omit TrainingProfile.
+            checksums = profileSnapshot(fullfile(root,"runs"));
+            guards = profileBlock(root,["run_cross_validation","run_final_training", ...
+                "selectPipelineConfig","run_independent_testing"]);
+            direct = run_demo("menu",fresh{:},MenuInput=profileInputs(["14","15","1","0","0"]));
+            t.verifyEqual(direct.LastResult.Final.TrainingProfile,"general");
+            t.verifyEqual(direct.TrainingProfile,"general");
+            t.verifyEqual(direct.LastResult.PipelineDirectory,run.PipelineDirectory);
+            t.verifyEqual(profileSnapshot(fullfile(root,"runs")),checksums);
+            headless = run_demo("complete",fresh{:});
+            t.verifyEqual(headless.Final.ManifestSHA256,run.Final.ManifestSHA256);
+            % Separate MATLAB process, default profile, no pinned artifacts or fitting allowed.
+            profileRestart(t,root,fresh,run.Final.ManifestSHA256);
+            t.verifyEqual(profileSnapshot(fullfile(root,"runs")),checksums);
+            imagePath = fullfile(path,"man_1_1.png");
+            originalPixels = imread(imagePath);
+            changedPixels = originalPixels;
+            changedPixels(1) = bitxor(changedPixels(1),uint8(1));
+            imwrite(changedPixels,imagePath);
+            t.verifyError(@() run_demo("complete",fresh{:},PipelineRun=run.PipelineDirectory), ...
+                'genderRecognition:PipelineSelection');
+            imwrite(originalPixels,imagePath);
+            t.verifyEqual(profileSnapshot(fullfile(root,"runs")),checksums);
+            clear guards
+            % General reuse, cancellation, and a failed Official switch preserve session selection.
+            menu = run_demo("menu",args{:},MenuInput=profileInputs(["16","2","1", ...
+                "16","0","16","1","0","16","1","1","0"]));
+            t.verifyEqual(menu.TrainingProfile,"general");
+            t.verifyEqual(menu.LastResult.Final.ManifestSHA256,run.Final.ManifestSHA256);
+            t.verifyNotEqual(menu.LastResult.Manifest.TrainingProfile,"official");
             replay = run_demo("full",args{:},FullMode="reuse");
             t.verifyEqual([replay.Manifest.Stages(4:6).Status],repmat("Reused",1,3));
+            % Multiple compatible completed experiments require an explicit choice in Option 14.
+            checksums = profileSnapshot(fullfile(root,"runs"));
+            [text, selected] = captureProfileMenu(fresh,["14","2","0"]);
+            t.verifySubstring(text,"Compatible completed pipelines");
+            t.verifySubstring(text,"general |");
+            t.verifyEqual(selected.LastResult.Final.TrainingProfile,"general");
+            t.verifyEqual(profileSnapshot(fullfile(root,"runs")),checksums);
+            cancelled = run_demo("menu",args{:},MenuInput=profileInputs(["14","0","0"]));
+            t.verifyEmpty(fieldnames(cancelled.LastResult));
+            t.verifyEqual(cancelled.TrainingProfile,"general");
+            % Option 12 discovers General frozen models in a default session.
+            evaluated = run_demo("menu",fresh{:},TestingPath=fullfile(root,"offline"), ...
+                MenuInput=profileInputs(["12","2","1","0"]));
+            t.verifyEqual(evaluated.TrainingProfile,"general");
+            t.verifyEqual(evaluated.LastResult.Independent.Status,"complete");
+            t.verifyFalse(evaluated.LastResult.Independent.OfficialEvaluation);
+            t.verifyEqual(evaluated.LastResult.Final.ManifestSHA256,run.Final.ManifestSHA256);
+            % Rebuild preserves previous results and keeps the selected General profile.
+            rebuilt = run_demo("menu",fresh{:},MenuInput=profileInputs(["16","2","3","1","0"]));
+            t.verifyNotEqual(rebuilt.LastResult.Final.ManifestSHA256,run.Final.ManifestSHA256);
+            t.verifyEqual(rebuilt.LastResult.Manifest.TrainingProfile,"general");
+            t.verifyTrue(isfolder(run.Final.OutputDirectory));
             before = dir(fullfile(root,"runs","**","model-manifest.json"));
-            run_demo("complete",args{:});
+            run_demo("complete",args{:},PipelineRun=run.PipelineDirectory);
             t.verifyEqual(dir(fullfile(root,"runs","**","model-manifest.json")),before);
             management = args(1:6);
             output = fullfile(root,"runs");
@@ -137,4 +244,63 @@ classdef TestTrainingProfiles < matlab.unittest.TestCase
             t.verifyEqual(recovered.Final.ManifestSHA256,run.Final.ManifestSHA256);
         end
     end
+end
+
+function reader = profileInputs(choices)
+k = 0;
+reader = @read;
+    function value = read(~)
+        k = k + 1;
+        assert(k <= numel(choices), 'profileTest:UnexpectedPrompt', 'Unexpected menu prompt.');
+        value = choices(k);
+    end
+end
+
+function [text, result] = captureProfileMenu(args, choices)
+text = evalc('result = run_demo("menu",args{:},MenuInput=profileInputs(choices));');
+end
+
+function rows = profileSnapshot(root)
+files = dir(fullfile(root,"**","*"));
+files = files(~[files.isdir]);
+rows = strings(numel(files),3);
+for k = 1:numel(files)
+    path = string(fullfile(files(k).folder,files(k).name));
+    rows(k,:) = [path,finalInternal.checksum(path,true),compose('%.17g',files(k).datenum)];
+end
+rows = sortrows(rows);
+end
+
+function cleanup = profileBlock(root,names)
+path = string(tempname(root));
+mkdir(path);
+for name = names
+    writelines(["function varargout = " + name + "(varargin)"; ...
+        "error('profileTest:Computation','Read-only replay attempted computation.');"; "end"], ...
+        fullfile(path,name+".m"));
+end
+addpath(path,'-begin');
+cleanup = onCleanup(@() rmpath(path));
+end
+
+function profileRestart(t,root,args,expected)
+blockedPaths = unique(string(fileparts(which('run_cross_validation'))));
+config = fullfile(root,'restart-profile.mat');
+save(config,'args','expected','blockedPaths');
+runner = fullfile(root,'restart_profile.m');
+code = sprintf(['cd(''%s''); setup; s=load(''%s''); addpath(s.blockedPaths,''-begin''); ' ...
+    'd=run_demo("menu",s.args{:},MenuInput=@replayInput); ' ...
+    'assert(d.LastResult.Final.ManifestSHA256==s.expected); ' ...
+    'assert(d.LastResult.Final.TrainingProfile=="general");'], ...
+    strrep(finalInternal.root(),'''',''''''),strrep(config,'''',''''''));
+writelines([string(code); "function v=replayInput(prompt)"; "persistent shown"; ...
+    "assert(strcmp(prompt,'Choice: '),'Unexpected prompt: %s',prompt);"; ...
+    "if isempty(shown), shown=true; v='14'; else, v='0'; end"; "end"],runner);
+flag = "";
+if ispc
+    flag = "-wait";
+end
+[status,log] = system(sprintf('"%s" %s -batch "run(''%s'')"', ...
+    fullfile(matlabroot,'bin','matlab'),flag,strrep(runner,'''','''''')));
+t.verifyEqual(status,0,log);
 end

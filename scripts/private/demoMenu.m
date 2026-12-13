@@ -1,6 +1,9 @@
-function result = demoMenu(options, execute, action)
+function result = demoMenu(options, execute, action, discoverProfiles)
 % Keep explicit selectors pinned and commit successful menu selections in memory.
 interactive = nargin < 3;
+if nargin < 4
+    discoverProfiles = interactive;
+end
 configuredTraining = options.TrainingPath;
 configuredTesting = options.TestingPath;
 configuredOutput = options.OutputDirectory;
@@ -34,31 +37,18 @@ while true
     refresh();
     showStatus();
     showMenu(options.TrainingProfile);
-    menuChoice = readChoice('Choice: ', 17);
-    if menuChoice == 17
-        profiles = ["official","general","synthetic"];
-        idx = readChoice('1 Official, 2 General, 3 Synthetic, 0 Cancel: ', 3);
-        if idx > 0 && idx ~= 3 && ~isempty(fieldnames(options.SyntheticCVOverrides))
-            fprintf('Fixture overrides require Synthetic. Restart without SyntheticCVOverrides to switch.\n');
-        elseif idx > 0
-            options.TrainingProfile = profiles(idx);
-            options.Synthetic = idx == 3;
-            selected = pinned;
-            offlineAttempt = "";
-            last = struct();
-            cache = containers.Map('KeyType','char','ValueType','any');
-        end
-        continue
-    end
+    menuChoice = readChoice('Choice: ', 16);
     if menuChoice == 0
         for selectorIndex = 1:4
             result.(selectors(selectorIndex)) = selected(selectorIndex);
         end
         result.LastResult = last;
+        result.TrainingProfile = options.TrainingProfile;
         return
     end
     previous = selected;
     previousOffline = offlineAttempt;
+    previousOptions = options;
     try
         operationResult = dispatch(menuChoice);
         if ~isempty(fieldnames(operationResult))
@@ -67,6 +57,8 @@ while true
     catch cause
         selected = previous;
         offlineAttempt = previousOffline;
+        options = previousOptions;
+        refresh();
         if strcmp(cause.identifier, 'genderRecognition:DemoCancelled')
             fprintf('Cancelled. Returning to the main menu.\n');
         else
@@ -198,6 +190,15 @@ end
             rethrow(datasetError);
         end
         output = struct();
+        if interactive && any(choice == [5,6,8]) && training.State ~= "Verified"
+            fprintf('Current training profile could not validate this dataset. Select a session profile.\n');
+            adoptProfile(chooseProfile());
+        end
+        if any(choice == [12,14]) && discoverProfiles
+            discoverSavedProfiles(choice);
+        elseif choice == 14 && ~options.Synthetic
+            requireTraining();
+        end
         switch choice
             case {1, 2, 3, 4}
                 requireDirectory();
@@ -218,6 +219,7 @@ end
                 end
                 rows = chooseSet(3, sets(3, selected));
                 model = catalog{3}(rows(3));
+                adoptProfile(finalInternal.recordedProfile(model.Value.Info));
                 output.Final = model.Value.Info;
                 switch choice
                     case 9
@@ -246,6 +248,7 @@ end
             case 13
                 output = figures();
             case 16
+                profile = chooseProfile();
                 fprintf(['Full Experiment Pipeline\n1. Reuse compatible results (default)\n' ...
                     '2. Resume incomplete pipeline\n3. Full rebuild from scratch\n0. Return to main menu\n']);
                 modes = ["reuse","resume","rebuild"];
@@ -254,6 +257,8 @@ end
                     cancel();
                 end
                 current = options;
+                current.TrainingProfile = profile;
+                current.Synthetic = profile == "synthetic";
                 current.FullMode = modes(mode);
                 if mode == 3
                     fprintf('Recompute every stage in new output directories and keep previous results.\n');
@@ -261,6 +266,7 @@ end
                         cancel();
                     end
                 end
+                adoptProfile(profile);
                 output = demoFullPipeline(current, execute);
                 selected = string({output.Manifest.Stages(4:7).Path});
                 offlineAttempt = "";
@@ -274,12 +280,68 @@ end
                 baseline = catalog{1}(rows(1));
                 nested = catalog{2}(rows(2));
                 model = catalog{3}(rows(3));
+                adoptProfile(finalInternal.recordedProfile(model.Value.Info));
                 environment = struct('Training', training.State, 'Testing', testing);
                 output = demoComplete(baseline.Value, nested.Value, model.Value, options, ...
                     @presentationImage, @() independent(model, false, true), interactive, environment);
                 select(1, baseline.Path);
                 select(2, nested.Path);
                 select(3, model.Path);
+        end
+    end
+
+    function profile = chooseProfile()
+        fprintf(['Select Training Profile\n1. Official training\n2. General training\n' ...
+            '3. Synthetic training\n0. Return to main menu\n']);
+        idx = readChoice('Training profile: ', 3);
+        if idx == 0
+            cancel();
+        end
+        profiles = ["official","general","synthetic"];
+        profile = profiles(idx);
+        assert(profile == "synthetic" || isempty(fieldnames(options.SyntheticCVOverrides)), ...
+            'genderRecognition:DemoDataScope', 'Fixture overrides require Synthetic training.');
+    end
+
+    function adoptProfile(profile)
+        fprintf('Recorded training profile: %s\n', profile);
+        if options.TrainingProfile ~= profile
+            options.TrainingProfile = profile;
+            options.Synthetic = profile == "synthetic";
+            selected = pinned;
+            offlineAttempt = "";
+            refresh();
+        end
+    end
+
+    function profiles = applicableProfiles()
+        profiles = options.TrainingProfile;
+        if discoverProfiles && ~options.Synthetic
+            profiles = ["official","general"];
+        end
+    end
+
+    function discoverSavedProfiles(choice)
+        merged = cell(1,3);
+        for profile = applicableProfiles()
+            current = options;
+            current.TrainingProfile = profile;
+            current.Synthetic = profile == "synthetic";
+            [entries, identity, ~] = demoCatalog(current, pinned, cache);
+            offlineFixture = profile == "synthetic" && identity.State == "Missing" && ...
+                all(pinned(1:3) ~= "");
+            if identity.State ~= "Verified" && ~offlineFixture
+                continue
+            end
+            for stage = 1:3
+                verified = entries{stage}(string([entries{stage}.State]) == "Verified");
+                merged{stage} = [merged{stage}, verified];
+            end
+        end
+        catalog = merged;
+        % Preserve explicit CV/fold choices for presentation. Option 12 can browse other models.
+        if choice == 12
+            selected(3:4) = pinned(3:4);
         end
     end
 
@@ -336,12 +398,11 @@ end
             history = history(cellfun(@(m) strcmp(m.RunDirectory, path), history));
         end
         candidates = {};
-        if ~isempty(history) && training.State == "Verified"
-            key = pipelineKey(options, training.Value, pipelineSource());
+        if ~isempty(history)
+            source = pipelineSource();
             for i = 1:numel(history)
                 m = history{i};
-                if ~strcmp(m.Status, 'Completed') || ~strcmp(m.Key, key) || ...
-                        ~strcmp(m.TrainingPath, options.TrainingPath)
+                if ~strcmp(m.Status, 'Completed') || ~strcmp(m.TrainingPath, options.TrainingPath)
                     continue
                 end
                 paths = string({m.Stages(4:6).Path});
@@ -349,7 +410,23 @@ end
                     continue
                 end
                 try
-                    candidates{end+1} = struct('Run', m, 'Assignment', verifyPipelineArtifacts(m)); %#ok<AGROW>
+                    profile = finalInternal.recordedProfile(m.Dataset);
+                    if ~ismember(profile, applicableProfiles())
+                        continue
+                    end
+                    current = options;
+                    current.TrainingProfile = profile;
+                    current.Synthetic = profile == "synthetic";
+                    [~, identity, ~] = demoCatalog(current, pinned, cache);
+                    if identity.State ~= "Verified" || ~strcmp(m.Key, pipelineKey(current, identity.Value, source))
+                        continue
+                    end
+                    assignment = verifyPipelineArtifacts(m);
+                    baseline = pipelineCheckCV("baseline", paths(1), current, identity.Value, assignment);
+                    nested = pipelineCheckCV("nested", paths(2), current, identity.Value, assignment);
+                    pipelineCheckFinal(paths(3), current, baseline, nested, identity.Value);
+                    candidates{end+1} = struct('Run', m, 'Assignment', assignment, ...
+                        'Training', identity.Value); %#ok<AGROW>
                 catch cause
                     fprintf(2, 'Skipping pipeline %s (%s).\n', m.RunDirectory, cause.message);
                 end
@@ -364,7 +441,8 @@ end
             fprintf('Compatible completed pipelines (newest first):\n');
             for k = 1:numel(candidates)
                 run = candidates{k}.Run;
-                fprintf('%d. %s  %s\n', k, run.Stages(9).EndedUTC, run.RunDirectory);
+                fprintf('%d. %s | %s | %s\n', k, finalInternal.recordedProfile(run.Dataset), ...
+                    run.Stages(9).EndedUTC, run.RunDirectory);
             end
             if interactive
                 idx = readChoice('Choose pipeline [1], or 0 to cancel: ', numel(candidates), 1);
@@ -374,7 +452,8 @@ end
             end
         end
         m = candidates{idx}.Run;
-        demo = pipelinePresent(m, options, training.Value, candidates{idx}.Assignment, ...
+        adoptProfile(finalInternal.recordedProfile(m.Dataset));
+        demo = pipelinePresent(m, options, candidates{idx}.Training, candidates{idx}.Assignment, ...
             @(model, recorded) independent(model, false, true, recorded));
         selected = [string({m.Stages(4:6).Path}), demo.Independent.OutputDirectory];
         found = true;
@@ -984,6 +1063,6 @@ fprintf('%s\n', ...
     "Stage 6 — Presentation", "", ...
     "13. Display and export experimental figures", "14. Run complete demonstration", "", ...
     "Stage 7 — Experiment Management", "", "15. Manage and reset experiment results", ...
-    "16. Run full experiment pipeline", "17. Training profile [" + profile + "]", "", ...
+    "16. Run full experiment pipeline", "Training profile [" + profile + "]", "", ...
     " 0. Exit", "", "============================================================");
 end

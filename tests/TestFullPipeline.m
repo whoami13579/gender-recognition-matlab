@@ -49,7 +49,7 @@ classdef TestFullPipeline < matlab.unittest.TestCase
             cv = blockFunction(root, "run_cross_validation");
             fit = blockFunction(root, "run_final_training");
             plot = blockFunction(root, "plotCrossValidationComparison");
-            menu = run_demo("menu", args{:}, MenuInput=inputs(["16","","0"]));
+            menu = run_demo("menu", args{:}, MenuInput=inputs(["16","3","","0"]));
             reused = menu.LastResult;
             testCase.verifyEqual([reused.Manifest.Stages(2:6).Status], repmat("Reused",1,5));
             testCase.verifyEqual(reused.FigureDirectory, done.FigureDirectory);
@@ -236,7 +236,7 @@ classdef TestFullPipeline < matlab.unittest.TestCase
             folder = testCase.applyFixture(matlab.unittest.fixtures.TemporaryFolderFixture);
             options = fixtureOptions(string(folder.Folder));
             args = namedargs2cell(options);
-            run_demo("menu", args{:}, MenuInput=inputs(["16","3","0","0"]));
+            run_demo("menu", args{:}, MenuInput=inputs(["16","3","3","0","0"]));
             testCase.verifyFalse(isfolder(options.OutputDirectory));
             broken = fullfile(options.OutputDirectory, "full-pipeline", "run-corrupt");
             mkdir(broken);
@@ -252,7 +252,7 @@ classdef TestFullPipeline < matlab.unittest.TestCase
             options = fixtureOptions(string(folder.Folder));
             args = namedargs2cell(options);
             lda = fullfile(options.OutputDirectory,"full-pipeline","run-*","features","diagnostics","lda-*","diagnostic.json");
-            menu = run_demo("menu", args{:}, MenuInput=inputs(["16","1","0"]), ...
+            menu = run_demo("menu", args{:}, MenuInput=inputs(["16","3","1","0"]), ...
                 CancelRequested=@() ~isempty(dir(lda)));
             testCase.verifyEmpty(fieldnames(menu.LastResult));
             m = latestManifest(options.OutputDirectory);

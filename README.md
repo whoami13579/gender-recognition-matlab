@@ -2,9 +2,9 @@
 
 ## Training profiles / 訓練設定
 
-Official is the default course profile. For real datasets with other counts or dimensions, choose **17 → 2 (General)**, then **16 → 1**. Reopen the same profile and paths with **14** for read-only results. Synthetic fixtures require `Synthetic=true` or `TrainingProfile="synthetic"`. Profile and testing mode are independent.
+Official is the default course profile. For real datasets with other counts or dimensions, choose **16 → 2 → 1 (General → Reuse)**. Restart with the same training/output paths and choose **14** for read-only results; it discovers the recorded real-data profile automatically. Synthetic fixtures require `Synthetic=true` or `TrainingProfile="synthetic"`. Profile and testing mode are independent.
 
-預設 Official 依課程規格檢查。其他真實資料選 **17 → 2（General）**，再選 **16 → 1**。重啟後選回同一設定，以 **14** 唯讀展示。每類至少五人，還要通過實際分折、重複影像與數值秩檢查。第 7 階段只做 Official 測試。若有測試集，General 模型請改用選項 12 單獨評估。
+預設 Official 依課程規格檢查。其他真實資料選 **16 → 2 → 1（General → 重用）**。重啟後沿用訓練及輸出路徑，直接以 **14** 自動辨識已記錄的真實資料訓練設定並唯讀展示。每類至少五人，還要通過實際分折、重複影像與數值秩檢查。第 7 階段只做 Official 測試。若有測試集，General 模型請改用選項 12 單獨評估。
 
 ```matlab
 setup;
@@ -26,7 +26,7 @@ setup;
 run_demo;
 ```
 
-For a first experiment, choose **16 → 1** to validate the data, fit the four methods, and export the figures. For a presentation with compatible saved runs, go directly to **14**. MATLAB opens one seven-tab dashboard with CV charts, feature diagnostics, frozen models, local image prediction, and independent testing status. The menu offers numbered choices when several artifacts match. Project Status reports which stages are ready, including when the official holdout is unavailable.
+For a first experiment, choose **16 → 1 → 1** to validate the data, fit the four methods, and export the figures. For a presentation with compatible saved runs, go directly to **14**. MATLAB opens one seven-tab dashboard with CV charts, feature diagnostics, frozen models, local image prediction, and independent testing status. The menu offers numbered choices when several artifacts match. Project Status reports which stages are ready, including when the official holdout is unavailable.
 
 With verified final models available, put labeled PNGs in the ignored `test/` folder and choose **12**. Keep the flat filenames `man_<person>_<image>.png` and `woman_<person>_<image>.png`. Choose **Official** for the course holdout (50 per class), **General** for any valid nonempty batch, or **Retrospective** for a historical dataset. Confirm a new evaluation or reuse a matching saved run. The Testing Dashboard opens with seven tabs, including a filter for incorrect or disagreeing predictions. A single class leaves ROC and AUC unavailable. Use **13 → 4** to export the results. [Testing Dashboard guide](docs/en/demo-and-oral-presentation.md#testing-dashboard)
 
@@ -38,7 +38,7 @@ For `DemoArtifactMismatch`, first check the training path, images, and selected 
 
 繁體中文：選 **14** 開啟七頁籤儀表板，選 **13** 預覽並匯出 PNG／PDF。選 **3**、**4** 可保存供離線展示使用的投影診斷。預設在 Command Window 顯示重點摘要，逐折數值、設定和除錯資訊可透過 `Verbosity` 查閱。
 
-在 MATLAB 切換到儲存庫根目錄後執行上述指令。首次建立實驗選 **16 → 1**。下次重開 MATLAB 可直接選 **14**，顯示已驗證的實驗和使用同一套凍結模型完成的相容評估。Project Status 顯示訓練資料、已驗證的實驗與模型，以及獨立測試狀態。多份相容產物可用編號選擇，新運算須明確確認。正式測試集缺少時仍可完整展示可用成果。
+在 MATLAB 切換到儲存庫根目錄後執行上述指令。首次建立實驗選 **16 → 1 → 1**。下次重開 MATLAB 可直接選 **14**，顯示已驗證的實驗和使用同一套凍結模型完成的相容評估。Project Status 顯示訓練資料、已驗證的實驗與模型，以及獨立測試狀態。多份相容產物可用編號選擇，新運算須明確確認。正式測試集缺少時仍可完整展示可用成果。
 
 已有驗證過的最終模型時，將命名正確的 PNG 放進 `test/`，選 **12** 執行或載入評估。正式獨立測試要求每類 50 張，一般評估與回溯驗證支援任意非空的有效資料集。七頁籤測試儀表板可篩選錯誤或預測不一致的樣本。單一類別的 ROC、AUC 顯示 N/A。用 **13 → 4** 匯出結果。 [測試儀表板操作指南](docs/zh-TW/demo-and-oral-presentation.md#測試儀表板)
 

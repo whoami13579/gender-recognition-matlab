@@ -32,6 +32,8 @@ arguments
     options.CancelRequested (1,1) function_handle = @() false
     options.SyntheticCVOverrides (1,1) struct = struct()
 end
+discoverProfiles = options.TrainingProfile == "" && ...
+    (~isfield(options, 'Synthetic') || ~options.Synthetic);
 options = finalInternal.trainingOptions(options);
 if options.Verbosity == ""
     options.Verbosity = defaultVerbosity(action);
@@ -49,7 +51,7 @@ if action == "full"
 elseif action == "menu"
     demo = demoMenu(options, @execute);
 elseif action == "complete"
-    demo = demoMenu(options, @execute, "complete");
+    demo = demoMenu(options, @execute, "complete", discoverProfiles);
 else
     [options.TrainingPath, options.TestingPath] = ...
         finalInternal.resolveTrainingPath(options.TrainingPath, options.TestingPath);

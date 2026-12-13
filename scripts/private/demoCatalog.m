@@ -4,7 +4,7 @@ if nargin > 3
     catalog = independentAttempts(options, pinned(4), cache, final);
     return
 end
-training = cached(cache, "training|" + options.TrainingPath, options.TrainingPath, "*", @() demoCatalogTraining(options));
+training = cached(cache, "training|" + options.TrainingProfile + "|" + options.TrainingPath, options.TrainingPath, "*", @() demoCatalogTraining(options));
 testing = testingAvailability(options);
 output = options.OutputDirectory;
 catalog = cell(1, 3);
@@ -32,7 +32,7 @@ for stage = 1:3
         if ~isempty(training.Value)
             dependencies = training.Value.Digest;
         end
-        key = "stage" + stage + "|" + path + "|" + dependencies;
+        key = "stage" + stage + "|" + options.TrainingProfile + "|" + path + "|" + dependencies;
         rows(k) = cached(cache, key, path, files, @() demoCatalogStage(stage, path, options, training.Value));
     end
     catalog{stage} = rows;
