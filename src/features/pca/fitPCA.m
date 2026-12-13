@@ -89,9 +89,12 @@ end
 function directions = canonicalDirectionSigns(directions)
 % SVD leaves the sign of each direction arbitrary, and LAPACK builds may
 % differ. Make the largest-magnitude loading of every direction positive,
-% the convention of MATLAB pca, so projections, eigenface plots, and
-% sign-sensitive classifiers agree across platforms. The first index breaks
-% exact magnitude ties. Negation preserves unit norms and orthogonality.
+% the convention of MATLAB pca. This removes sign ambiguity and improves
+% cross-platform reproducibility of projections, eigenface plots, and
+% sign-sensitive classifiers. Repeated or nearly equal eigenvalues and
+% numerical differences can still change the directions themselves.
+% The first index breaks exact magnitude ties. Negation preserves unit
+% norms and orthogonality.
 [~, pivots] = max(abs(directions), [], 1);
 pivotValues = directions(sub2ind(size(directions), pivots, 1:size(directions, 2)));
 flip = pivotValues < 0;
