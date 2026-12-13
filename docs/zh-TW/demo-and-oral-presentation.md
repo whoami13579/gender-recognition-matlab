@@ -260,6 +260,8 @@ reset_results("delete", Interactive=true);
 
 選項 12 同樣跨真實資料訓練設定搜尋相容凍結模型，之後再獨立選擇測試評估模式。手動訓練選項 5、6、8 沿用工作階段訓練設定；無法驗證資料時要求選取。取消選擇不會改變工作階段。選項 15 仍依目前工作階段設定管理產物。
 
+當設定的訓練目錄不存在時，選項 12 仍可使用明確選取且通過驗證的 Official 或 General 凍結模型。未指定 `FinalRun` 時，即使只有一份模型，也須以編號明確選取。模型與設定校驗碼、已儲存的訓練來源紀錄、訓練內容索引、資料重疊檢查及測試模式資格仍須全部通過。訓練資料存在但無效或已變更時，不會視為離線情況。選項 14 仍要求目前真實訓練資料通過驗證。
+
 批次 API 保留明確設定：`run_demo("full", TrainingProfile="general")` 與 `run_demo("complete", TrainingProfile="general")`。`complete` 未指定 TrainingProfile 時自動搜尋真實資料設定，明確指定則限制搜尋範圍。批次模式保留最近相容流程優先的行為，可用 `PipelineRun` 指定。
 
 明確選擇 Synthetic 並指定三個訓練產物選擇器（`BaselineRun`、`NestedRun`、`FinalRun`）時，仍可在訓練目錄離線的情況下讀取已驗證的測試產物，保留不讀取影像的離線展示。此例外不會啟用 Synthetic 自動搜尋，也不會放寬真實資料的指紋檢查。

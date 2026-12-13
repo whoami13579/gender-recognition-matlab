@@ -260,6 +260,8 @@ Option 14 verifies saved experiments across Official and General training profil
 
 Option 12 similarly discovers compatible frozen models across real-data profiles, then asks for a separate testing evaluation mode. Manual training options 5, 6 and 8 retain the session profile; if it cannot validate the dataset, they request profile selection. Cancelling a selector leaves the session unchanged. Option 15 still manages artifacts under the current session profile.
 
+When the configured training directory is absent, Option 12 still accepts an explicitly selected, verified Official or General frozen bundle. Without `FinalRun`, select the bundle by number even if only one is available. Stored training provenance, model/configuration checksums, the training content index, overlap checks and evaluation-mode eligibility remain mandatory. A present but invalid or changed training dataset is not treated as offline. Option 14 still requires the current real training dataset to verify successfully.
+
 Explicit batch profiles remain supported: `run_demo("full", TrainingProfile="general")` and `run_demo("complete", TrainingProfile="general")`. Omit TrainingProfile for automatic real-profile discovery in `complete`; explicit profiles restrict discovery. Multiple batch pipelines retain newest-first selection; use `PipelineRun` to pin one.
 
 An explicit Synthetic session with all three training artifact selectors (`BaselineRun`, `NestedRun`, `FinalRun`) may still replay verified fixture artifacts when the training directory is missing. This preserves offline fixture demonstrations without reading images; it does not enable automatic discovery of Synthetic results or relax real-data fingerprint checks.

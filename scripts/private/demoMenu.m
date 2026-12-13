@@ -217,7 +217,8 @@ end
                     output.Independent = status;
                     return
                 end
-                rows = chooseSet(3, sets(3, selected));
+                rows = chooseSet(3, sets(3, selected), ...
+                    choice == 12 && training.State == "Missing" && pinned(3) == "");
                 model = catalog{3}(rows(3));
                 adoptProfile(finalInternal.recordedProfile(model.Value.Info));
                 output.Final = model.Value.Info;
@@ -330,6 +331,13 @@ end
             [entries, identity, ~] = demoCatalog(current, pinned, cache);
             offlineFixture = profile == "synthetic" && identity.State == "Missing" && ...
                 all(pinned(1:3) ~= "");
+            if choice == 12 && identity.State == "Missing" && profile ~= "synthetic"
+                % readBundle verified the frozen state and stored training index.
+                % Only independent testing may use these without current images;
+                % keep rejected entries so requireSet can explain validation failures.
+                merged{3} = [merged{3}, entries{3}];
+                continue
+            end
             if identity.State ~= "Verified" && ~offlineFixture
                 continue
             end
@@ -904,7 +912,10 @@ end
         valid = cache(key) == "";
     end
 
-    function row = chooseSet(stages, rows)
+    function row = chooseSet(stages, rows, explicitOffline)
+        if nargin < 3
+            explicitOffline = false;
+        end
         requireSet(stages, rows);
         if ~interactive && size(rows, 1) > 1
             error('genderRecognition:DemoAmbiguousRun', ...
@@ -912,7 +923,7 @@ end
         end
         for k = stages
             indices = unique(rows(:, k), 'stable');
-            idx = pick(catalog{k}(indices), names(k), false);
+            idx = pick(catalog{k}(indices), names(k), false, explicitOffline);
             rows = rows(rows(:, k) == indices(idx), :);
         end
         row = rows(1, :);
@@ -935,9 +946,12 @@ end
             strjoin(names(stages), ', '));
     end
 
-    function idx = pick(entries, label, optional)
+    function idx = pick(entries, label, optional, explicitOffline)
+        if nargin < 4
+            explicitOffline = false;
+        end
         idx = 1;
-        if numel(entries) == 1
+        if numel(entries) == 1 && ~explicitOffline
             return
         end
         if ~interactive
@@ -948,7 +962,11 @@ end
             error('genderRecognition:DemoAmbiguousRun', ...
                 'Multiple compatible %s artifacts. Specify its named selector.', label);
         end
-        fprintf('\nMultiple compatible %s artifacts were found:\n', label);
+        if explicitOffline
+            fprintf('\nExplicitly select a verified frozen model for offline testing:\n');
+        else
+            fprintf('\nMultiple compatible %s artifacts were found:\n', label);
+        end
         for k = 1:numel(entries)
             fprintf('%d. %s (%s)\n', k, entries(k).Path, entries(k).Detail);
         end
