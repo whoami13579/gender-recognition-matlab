@@ -27,6 +27,63 @@ classdef TestPCA < matlab.unittest.TestCase
             testCase.verifyEqual(model.NumFittedParameters, 9);
         end
 
+        function signsDirectionsByLargestLoading(testCase)
+            % tallFeatures rotates the axes by [0.6 0.8; -0.8 0.6], with
+            % standard deviations ordered 3 > 2 > 1 along the rotated axes.
+            X = tallFeatures();
+            model = fitPCA(X, struct('NumComponents', 3));
+            expected = [0.6 0.8 0; 0.8 -0.6 0; 0 0 1].';
+            testCase.verifyEqual(model.Components, expected, 'AbsTol', 1e-14);
+            for k = 1:size(model.Components, 2)
+                [~, pivot] = max(abs(model.Components(:, k)));
+                testCase.verifyGreaterThan(model.Components(pivot, k), 0);
+            end
+
+            % Wide data keeps the convention for every retained direction.
+            stream = RandStream('mt19937ar', 'Seed', 31);
+            wide = fitPCA(randn(stream, 12, 50), struct('NumComponents', 11));
+            [~, pivots] = max(abs(wide.Components), [], 1);
+            pivotValues = wide.Components(sub2ind(size(wide.Components), pivots, 1:11));
+            testCase.verifyTrue(all(pivotValues > 0));
+            testCase.verifyEqual(wide.Components.' * wide.Components, eye(11), 'AbsTol', 1e-13);
+        end
+
+        function directionsDoNotDependOnRowOrderOrReflection(testCase)
+            X = tallFeatures();
+            model = fitPCA(X, struct('NumComponents', 2));
+            order = [4 1 6 2 5 3];
+            reordered = fitPCA(X(order, :), struct('NumComponents', 2));
+            testCase.verifyEqual(reordered.Components, model.Components, 'AbsTol', 1e-14);
+            testCase.verifyEqual(transformPCA(reordered, X), transformPCA(model, X), 'AbsTol', 1e-13);
+
+            % Negated features share the covariance, so the signed basis is
+            % unchanged and only the projected coordinates change sign.
+            reflected = fitPCA(-X, struct('NumComponents', 2));
+            testCase.verifyEqual(reflected.Components, model.Components, 'AbsTol', 1e-14);
+            testCase.verifyEqual(transformPCA(reflected, -X), -transformPCA(model, X), 'AbsTol', 1e-13);
+        end
+
+        function bayesScoresIgnoreComponentSigns(testCase)
+            % Gaussian log posterior odds are invariant to flipping feature
+            % signs, so PCA + Bayes results do not depend on the convention.
+            stream = RandStream('mt19937ar', 'Seed', 37);
+            y = repelem([0; 1], 20);
+            X = randn(stream, 40, 6) + 1.5 * y * [1 -1 0.5 0 0 0];
+            XValidation = randn(stream, 10, 6) + [zeros(5, 6); repmat([1.5 -1.5 0.75 0 0 0], 5, 1)];
+            model = fitPCA(X, struct('NumComponents', 3));
+            flipped = model;
+            flipped.Components(:, [1 3]) = -flipped.Components(:, [1 3]);
+            for covariance = ["full", "shared", "diagonal"]
+                config = struct('CovarianceType', covariance);
+                original = fitBayes(transformPCA(model, X), y, config);
+                mirrored = fitBayes(transformPCA(flipped, X), y, config);
+                [labels, scores] = predictBayes(original, transformPCA(model, XValidation));
+                [mirroredLabels, mirroredScores] = predictBayes(mirrored, transformPCA(flipped, XValidation));
+                testCase.verifyEqual(mirroredScores, scores, 'AbsTol', 1e-10);
+                testCase.verifyEqual(mirroredLabels, labels);
+            end
+        end
+
         function selectsMinimumCountForVarianceThreshold(testCase)
             X = tallFeatures();
             thresholds = [0.5, 9/14, 0.90, 13/14, 13/14 + 64 * eps(1), 0.95, 0.99, 1];
