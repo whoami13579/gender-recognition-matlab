@@ -3,6 +3,7 @@ function pcaModel = fitPCA(XTrain, config)
 %   Rows of XTRAIN are training samples. CONFIG optionally supplies either
 %   NumComponents or ExplainedVarianceThreshold (a fraction in (0, 1]).
 %   The default retains up to 40 components, limited by numerical rank.
+%   Each direction is signed so that its largest-magnitude loading is positive.
 
 arguments
     XTrain
@@ -38,6 +39,7 @@ end
 if any(~isfinite(singularValues)) || any(~isfinite(directions), 'all')
     error('genderRecognition:PCANumericalRange', 'Economy SVD produced nonfinite values.');
 end
+directions = canonicalDirectionSigns(directions);
 rankTolerance = max(size(centered)) * eps(singularValues(1));
 numericalRank = min([nnz(singularValues > rankTolerance), numSamples - 1, numInputFeatures]);
 if numericalRank == 0
@@ -82,6 +84,18 @@ pcaModel = struct('Mean', featureMean, 'Components', directions(:, 1:numFeatures
     'NumInputFeatures', numInputFeatures, 'NumFeatures', numFeatures, ...
     'NumFittedParameters', numInputFeatures * (1 + numFeatures), ...
     'RetainedExplainedVariance', cumulativeVariance(numFeatures), 'Options', options);
+end
+
+function directions = canonicalDirectionSigns(directions)
+% SVD leaves the sign of each direction arbitrary, and LAPACK builds may
+% differ. Make the largest-magnitude loading of every direction positive,
+% the convention of MATLAB pca, so projections, eigenface plots, and
+% sign-sensitive classifiers agree across platforms. The first index breaks
+% exact magnitude ties. Negation preserves unit norms and orthogonality.
+[~, pivots] = max(abs(directions), [], 1);
+pivotValues = directions(sub2ind(size(directions), pivots, 1:size(directions, 2)));
+flip = pivotValues < 0;
+directions(:, flip) = -directions(:, flip);
 end
 
 function options = pcaOptions(config)
