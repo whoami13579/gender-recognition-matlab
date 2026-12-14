@@ -90,3 +90,7 @@ The 64 × 64 baseline and label encoding are project decisions. Original-resolut
 Run `run_tests;` in MATLAB or `matlab -batch "run_tests;"` from the repository root. The suite generates synthetic images in temporary folders and cleans them up via MATLAB test fixtures. The tests exercise validation, metadata alignment, vectorization and reproducibility with synthetic inputs.
 
 Sections 1.2 and 1.3 in Chapter 1 cover the recognition pipeline and feature representation. See combined lecture PDF pages 12 and 25–29. See the [lecture reference and system architecture](lecture-reference.md) and the [official project requirements](project-requirements.md).
+
+## Training profiles
+
+Use a flat directory of man_<person>_<image>.png and woman_<person>_<image>.png files with numeric IDs. Zero padding does not distinguish samples. Direct grayscale and RGB PNGs without alpha may vary in size. Default processing gives 64 by 64 grayscale doubles in [0,1]. Invalid rows stop training. Inspect class and subject counts, image sizes, types and the decoded SHA-256 in the saved dataset report. Conflicting labels and exact copies across partitions block General CV. The 16 by 16 thumbnail RMSE diagnostic (at most 0.02) reports near matches separately.

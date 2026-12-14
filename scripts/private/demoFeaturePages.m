@@ -1,7 +1,7 @@
 function pages = demoFeaturePages(model, pipelines, options)
 % Prefer matching descriptive diagnostics and fall back to frozen projections.
 defaults = defaultPipelineConfig();
-identity = struct('Digest', model.TrainingDecodedSHA256, 'SampleCount', model.NumTrainingSamples, ...
+identity = struct('TrainingProfile', options.TrainingProfile, 'Digest', model.TrainingDecodedSHA256, 'SampleCount', model.NumTrainingSamples, ...
     'Preprocessing', defaults.Preprocessing);
 if isfield(options, 'DiagnosticDirectory')
     options.OutputDirectory = options.DiagnosticDirectory;

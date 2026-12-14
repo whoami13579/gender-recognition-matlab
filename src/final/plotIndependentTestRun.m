@@ -7,5 +7,5 @@ end
 directory = finalInternal.resolvePath(directory);
 [records, metadata] = loadIndependentTestRun(directory);
 comparison = jsondecode(fileread(fullfile(directory, 'cv-comparison.json')));
-plotIndependentTestFigures(records, comparison, finalInternal.resolvePath(figureDirectory), metadata.Synthetic);
+plotIndependentTestFigures(records, comparison, finalInternal.resolvePath(figureDirectory), metadata.Synthetic, metadata);
 end

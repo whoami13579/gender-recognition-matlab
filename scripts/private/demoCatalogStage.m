@@ -14,7 +14,7 @@ else
     [info, pipelines] = demoModels(options);
     verifyDemoArtifacts(empty, empty, info, training, false);
     value = struct('Info', info, 'Pipelines', pipelines);
-    detail = "verified " + numel(pipelines) + "/" + numel(pipelineMethods()) + ...
+    detail = options.TrainingProfile + " | verified " + numel(pipelines) + "/" + numel(pipelineMethods()) + ...
         " | source commit " + info.Revision + " | " + info.CompletedUTC;
     return
 end
@@ -31,6 +31,6 @@ for fold = 1:5
         numel(records) == numel(value.Methods) && all([records.NumEvaluationSamples] == nnz(assignment == fold)), ...
         'genderRecognition:DemoArtifactMismatch', 'Saved fold indices disagree with the partition (%s).', path);
 end
-detail = "completed | source commit " + value.Metadata.RepositoryCommit + ...
+detail = options.TrainingProfile + " | completed | source commit " + value.Metadata.RepositoryCommit + ...
     " | " + value.Metadata.TimestampUTC;
 end

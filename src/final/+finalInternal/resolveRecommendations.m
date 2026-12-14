@@ -10,9 +10,13 @@ empty = struct('SourceRevision', "", 'NumFolds', [], 'MeanAccuracy', [], 'StdAcc
     'MeanAUC', [], 'StdAUC', []);
 comparison = struct('Baseline', empty, 'Nested', empty);
 requireRecommendations = isfield(options, 'RequireRecommendations') && options.RequireRecommendations;
+general = isfield(options,'TrainingProfile') && options.TrainingProfile == "general";
+if general
+    requireRecommendations = true;
+end
 if requireRecommendations
     assert(strlength(options.NestedRun) > 0 && strlength(options.BaselineRun) > 0, ...
-        'genderRecognition:InvalidRecommendation', 'Select both CV runs before final training.');
+        'genderRecognition:InvalidRecommendation', 'Run matching baseline and nested CV first. Supply both paths or use Option 16.');
 end
 if options.Synthetic && ~requireRecommendations
     provenance.Source = "synthetic-fixture-with-documented-configurations";
@@ -33,7 +37,11 @@ if options.Synthetic && ~requireRecommendations
 end
 nestedPath = findRun(options.NestedRun, "nested", fingerprint, [], "");
 if strlength(nestedPath) > 0
-    nested = checkedRun(nestedPath, "nested", fingerprint, options.Synthetic);
+    nested = checkedRun(nestedPath, "nested", fingerprint, options.Synthetic, general);
+    if general
+        assert(isequal(nested.Partition.SampleToFold(:),options.Outer), ...
+            'genderRecognition:InvalidRecommendation','Outer assignment differs from the current dataset.');
+    end
     search = nested.Config.Search;
     assert(search.RecommendFinal && search.NumFolds == 4 && search.RandomSeed == 42 && ...
         string(nested.Metadata.FinalSelectionStatus) == "complete", ...
@@ -45,6 +53,10 @@ if strlength(nestedPath) > 0
     if isfile(recommendationPath)
         candidateRows = jsondecode(fileread(recommendationPath));
         evidence = jsondecode(fileread(fullfile(nestedPath, "hyperparameter-search.json")));
+        if general
+            assert(isequal(evidence.FinalSearch.Partition.SampleToFold(:),options.Final), ...
+                'genderRecognition:InvalidRecommendation','Final selection assignment mismatch.');
+        end
         verifySearch(evidence.FinalSearch, candidateRows, rows, rule, ...
             numel(nested.Partition.SampleToFold), ~explicit);
         rows = candidateRows;
@@ -62,9 +74,15 @@ end
 baselinePath = findRun(options.BaselineRun, "baseline", fingerprint, outerAssignment, ...
     comparison.Nested.SourceRevision);
 if strlength(baselinePath) > 0
-    baseline = checkedRun(baselinePath, "baseline", fingerprint, options.Synthetic);
+    baseline = checkedRun(baselinePath, "baseline", fingerprint, options.Synthetic, general);
     assert(isempty(outerAssignment) || isequal(outerAssignment(:), baseline.Partition.SampleToFold(:)), ...
         'genderRecognition:IncompatibleCVRuns', 'Baseline and nested outer partitions differ.');
+    if general
+        for field = ["TrainingProfile","AdaptivePCA","Pipeline","Partition","Search","Benchmark"]
+            assert(isequaln(baseline.Config.(field),nested.Config.(field)), ...
+                'genderRecognition:InvalidRecommendation','Baseline and nested %s differ.',field);
+        end
+    end
     outerAssignment = baseline.Partition.SampleToFold;
     comparison.Baseline = aggregateCV(baseline);
 end
@@ -88,6 +106,9 @@ for entry = reshape(entries, 1, [])
         continue
     end
     metadata = jsondecode(fileread(metadataPath));
+    if isfield(metadata.Dataset,'TrainingProfile') && ~strcmp(metadata.Dataset.TrainingProfile,'official')
+        continue
+    end
     if string(metadata.Mode) ~= mode || string(metadata.Status) ~= "complete" || ...
             string(metadata.Dataset.DecodedSHA256) ~= fingerprint || ...
             (mode == "nested" && string(metadata.FinalSelectionStatus) ~= "complete") || ...
@@ -106,16 +127,25 @@ for entry = reshape(entries, 1, [])
 end
 end
 
-function run = checkedRun(directory, mode, fingerprint, synthetic)
+function run = checkedRun(directory, mode, fingerprint, synthetic, general)
+if nargin < 5
+    general = false;
+end
 if nargin < 4
     synthetic = false;
 end
 run = loadCrossValidationRun(directory);
 assert(string(run.Metadata.Dataset.DecodedSHA256) == fingerprint, ...
     'genderRecognition:TrainingFingerprintMismatch', 'Cross-validation and training decoded fingerprints differ.');
+expected = "official";
+if synthetic
+    expected = "synthetic";
+elseif general
+    expected = "general";
+end
 assert(string(run.Config.Mode) == mode && run.Status == "complete" && ...
     isequal(run.Methods, ["pca-bayes", "lda-bayes", "pca-mlp", "lda-mlp"]) && ...
-    (~synthetic || isequal(run.Metadata.Dataset.MatchesExpectedProfile, false)) && numel(run.Folds) == 5 && ...
+    finalInternal.recordedProfile(run.Metadata.Dataset) == expected && numel(run.Folds) == 5 && ...
     (synthetic || numel(run.Partition.SampleToFold) == run.Metadata.Dataset.NumImages) && ...
     run.Partition.GroupBySubject && run.Partition.Stratified && ...
     isequal(sort(unique(run.Partition.SampleToFold(:))).', 1:5) && ...

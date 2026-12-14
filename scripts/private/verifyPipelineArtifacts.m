@@ -11,9 +11,25 @@ for k = 1:8
         'Missing or changed artifact at stage %d (%s).', k, paths(k));
 end
 report = jsondecode(fileread(paths(1)));
-assert(strcmp(report.DecodedSHA256, m.Dataset.Digest) && report.NumImages == m.Dataset.SampleCount && ...
+assert((m.SchemaVersion == 1 || finalInternal.recordedProfile(report) == finalInternal.recordedProfile(m.Dataset)) && ...
+    strcmp(report.DecodedSHA256, m.Dataset.Digest) && report.NumImages == m.Dataset.SampleCount && ...
     strcmp(m.Dataset.Path, m.TrainingPath), 'genderRecognition:DemoArtifactMismatch', ...
     'Pipeline validation report belongs to different training data.');
+if m.SchemaVersion == 2
+    for k = 4:6
+        if k == 6
+            frozen = jsondecode(fileread(fullfile(paths(k),'frozen-configurations.json')));
+            evidence = struct('Synthetic',frozen.Synthetic,'NumImages',frozen.TrainingSamples, ...
+                'DecodedSHA256',frozen.TrainingDecodedSHA256,'TrainingProfile',finalInternal.recordedProfile(frozen));
+        else
+            cv = jsondecode(fileread(fullfile(paths(k),'experiment-metadata.json')));
+            evidence = cv.Dataset;
+        end
+        assert(finalInternal.recordedProfile(evidence) == string(m.TrainingProfile) && ...
+            evidence.NumImages == m.Dataset.SampleCount && strcmp(evidence.DecodedSHA256,m.Dataset.Digest), ...
+            'genderRecognition:DemoArtifactMismatch','Training provenance differs at stage %d.',k);
+    end
+end
 saved = load(paths(2), 'assignment');
 assignment = saved.assignment;
 assignmentKey = finalInternal.checksum(assignment(:), false);

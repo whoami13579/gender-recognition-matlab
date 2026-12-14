@@ -7,7 +7,8 @@ arguments
     options.TrainingPath (1,1) string = "train"
     options.TestingPath (1,1) string = "test"
     options.OutputDirectory (1,1) string = "results"
-    options.Synthetic (1,1) logical = false
+    options.Synthetic (1,1) logical
+    options.TrainingProfile (1,1) string = ""
     options.Archive (1,1) string = ""
     options.Confirmation (1,1) string = ""
     options.Interactive (1,1) logical = false
@@ -15,6 +16,7 @@ arguments
     options.ShowFigures (1,1) logical = false
     options.Verbosity (1,1) string {mustBeMember(options.Verbosity, ["summary", "detailed", "debug"])} = "summary"
 end
+options = finalInternal.trainingOptions(options);
 [root, archives, options] = resultRoots(options);
 [runs, unknown] = resultInventory(root, action ~= "preview");
 [runs, embedded] = resultCompatibility(root, runs, options);

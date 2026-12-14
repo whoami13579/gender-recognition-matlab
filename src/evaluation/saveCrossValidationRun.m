@@ -30,6 +30,14 @@ if config.GeneratePlots
     plotCrossValidationRun(results, fullfile(staging, 'figures'), config.PlotFoldROC);
 end
 metadata = results.Metadata;
+if config.ExportResults && config.TrainingProfile == "general"
+    metadata.RecommendationSHA256 = finalInternal.checksum(fullfile(staging,'configuration-recommendations.json'),true);
+    metadata.ConfigSHA256 = finalInternal.checksum(fullfile(staging,'experiment-config.json'),true);
+    metadata.FoldsSHA256 = finalInternal.checksum(fullfile(staging,'folds.json'),true);
+    if config.Mode == "nested"
+        metadata.SearchSHA256 = finalInternal.checksum(fullfile(staging,'hyperparameter-search.json'),true);
+    end
+end
 metadata.Mode = config.Mode;
 metadata.Methods = results.Methods;
 metadata.Failures = results.Failures;

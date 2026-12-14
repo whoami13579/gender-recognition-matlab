@@ -2,7 +2,7 @@ function path = pipelineFigures(options, preparation, features, baseline, nested
 stats = load(preparation, 'dataset', 'partition');
 options.DiagnosticDirectory = features;
 options.ShowFigures = false;
-scope = "Configured training dataset";
+scope = options.TrainingProfile + " training dataset";
 if options.Synthetic
     scope = "Synthetic fixture training dataset";
 end

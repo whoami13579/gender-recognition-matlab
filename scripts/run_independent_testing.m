@@ -36,6 +36,13 @@ metadata = struct('SchemaVersion', 2, 'Status', "incomplete", 'Synthetic', froze
     'TrainingDatasetSHA256', frozen.TrainingDecodedSHA256, 'SelectionProvenance', frozen.SelectionProvenance, ...
     'ModelManifestSHA256', manifestSHA256, 'Methods', [pipelines.Method], ...
     'DatasetSHA256', "", 'CompletedMethods', 0, 'BatchSize', [], 'Reason', "", 'ErrorID', "");
+metadata.TrainingProfile = finalInternal.recordedProfile(frozen);
+if isfield(frozen,'TrainingStats')
+    metadata.TrainingStats = frozen.TrainingStats;
+end
+if metadata.TrainingProfile == "general"
+    metadata.SchemaVersion = 3;
+end
 run = struct('OutputDirectory', staging, 'Status', "incomplete", 'Synthetic', frozen.Synthetic, 'Records', struct([]));
 try
     metadata.DatasetLoadStartedUTC = finalInternal.utcNow();
@@ -56,6 +63,8 @@ try
             'genderRecognition:TestingDatasetChanged', 'The testing dataset changed after selection.');
         profile = folder;
         if options.EvaluationMode == "official"
+            assert(frozen.Synthetic || integrity.OfficialEligible, ...
+                'genderRecognition:UnexpectedDatasetProfile','%s',integrity.OfficialEligibilityReason);
             profile = "testing";
         end
         finalInternal.checkDatasetProfile(integrity, profile, frozen.Synthetic);
@@ -93,7 +102,7 @@ try
             'Integrity', finalInternal.checksum(fullfile(staging, "dataset-integrity.json"), true), ...
             'CVComparison', finalInternal.checksum(fullfile(staging, "cv-comparison.json"), true));
         if options.GeneratePlots
-            plotIndependentTestFigures(records, comparison, fullfile(staging, "figures"), frozen.Synthetic);
+            plotIndependentTestFigures(records, comparison, fullfile(staging, "figures"), frozen.Synthetic, metadata);
         end
         metadata.EvaluationSourceSHA256 = pipelineSource();
         metadata.Status = "complete";

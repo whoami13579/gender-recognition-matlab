@@ -21,7 +21,7 @@ stages = repmat(template, 1, numel(names));
 for k = 1:numel(names)
     stages(k).Name = names(k);
 end
-m = struct('SchemaVersion', 1, 'RunDirectory', directory, 'Mode', options.FullMode, ...
+m = struct('SchemaVersion', 2, 'TrainingProfile', options.TrainingProfile, 'RunDirectory', directory, 'Mode', options.FullMode, ...
     'TrainingPath', options.TrainingPath, 'TestingPath', options.TestingPath, 'Key', "", ...
     'Status', "Running", 'FoldROC', options.FoldROC, 'Stages', stages);
 pipelineWrite(fullfile(directory, "pipeline-config.json"), rmfield(options, {'MenuInput','ImagePicker','CancelRequested'}));
@@ -54,7 +54,9 @@ for stage = 1:9
         state = "Completed";
         inputs = "";
         if stage == 1
-            config = crossValidationConfig(options.SyntheticCVOverrides);
+            settings = options.SyntheticCVOverrides;
+            settings.TrainingProfile = options.TrainingProfile;
+            config = crossValidationConfig(settings);
             [options.TrainingPath, options.TestingPath] = finalInternal.resolveTrainingPath( ...
                 options.TrainingPath, options.TestingPath);
             assert(options.TestingPath == "" || ~resultPathsOverlap(options.TrainingPath, options.TestingPath), ...
@@ -64,10 +66,10 @@ for stage = 1:9
                 'genderRecognition:InvalidCVConfig', 'The full pipeline requires grouped CV and four-fold final selection (seed 42).');
             assert(all(requested == "") || options.FullMode == "reuse", ...
                 'genderRecognition:PipelineSelection', 'Explicit artifact selectors require reuse mode.');
-            [~, ~, report] = finalInternal.loadImages(options.TrainingPath);
-            finalInternal.checkDatasetProfile(report, "training", options.Synthetic);
+            [~, index, report] = finalInternal.loadImages(options.TrainingPath);
+            report = finalInternal.validateTraining(report,index,config);
             identity = struct('Name', "configured training dataset", 'Path', options.TrainingPath, ...
-                'Digest', report.DecodedSHA256, 'SampleCount', report.NumImages, 'Synthetic', options.Synthetic);
+                'Digest', report.DecodedSHA256, 'SampleCount', report.NumImages, 'TrainingProfile', options.TrainingProfile, 'Synthetic', options.Synthetic);
             [source, m.Revision] = pipelineSource();
             m.SourceDigest = source;
             m.Key = pipelineKey(options, identity, source);
@@ -124,7 +126,10 @@ for stage = 1:9
                             data = diagnostic{1};
                             assert(string(data.DatasetSHA256) == identity.Digest, ...
                                 'genderRecognition:DemoArtifactMismatch', 'Training data changed during feature analysis.');
-                            if options.Synthetic
+                            data.TrainingProfile = options.TrainingProfile;
+                            if options.TrainingProfile == "general"
+                                data.Scope = data.Scope + " | General real training";
+                            elseif options.Synthetic
                                 data.Scope = data.Scope + " | Synthetic fixture";
                             end
                             demoPresentation.diagnosticStore("save", path, data.Kind, data);
@@ -149,7 +154,7 @@ for stage = 1:9
                     end
                 case 6
                     if path == ""
-                        result = run_final_training(options.TrainingPath, Synthetic=options.Synthetic, ...
+                        result = run_final_training(options.TrainingPath, TrainingProfile=options.TrainingProfile, ...
                             BaselineRun=options.BaselineRun, NestedRun=options.NestedRun, ...
                             RequireRecommendations=true, Benchmark=config.Benchmark, ...
                             OutputDirectory=fullfile(output, "final-evaluation"), Progress=@progress);

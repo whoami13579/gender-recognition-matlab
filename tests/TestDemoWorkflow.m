@@ -45,6 +45,17 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
     end
 
     methods (Test)
+        function ordinaryDiscoveryDoesNotSelectSyntheticModels(testCase)
+            config = testCase.options();
+            config.Synthetic = false;
+            config.ShowFigures = false;
+            config.DiscoverDefaultRuns = false;
+            [text, result] = scriptedMenu(config,["14","12","0"]);
+            testCase.verifyEmpty(fieldnames(result.LastResult));
+            testCase.verifyEqual(result.TrainingProfile,"official");
+            testCase.verifySubstring(text,"No compatible saved");
+        end
+
         function resultManagementAndDashboardAgreeOnDiagnosticPreprocessing(testCase)
             config = testCase.menuOptions("diagnostic-preprocessing");
             scriptedMenu(config, ["3", "4", "0"]);
@@ -496,7 +507,7 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             [~, ~, ~, overrides] = cvFixture();
             overrides = nestedConfig(overrides);
             config.SyntheticCVOverrides = overrides;
-            [log, menu] = scriptedMenu(config, ["wrong", "17", "5", "0", "14", ...
+            [log, menu] = scriptedMenu(config, ["wrong", "18", "5", "0", "14", ...
                 "1", "2", "3", "4", "5", "1", "6", "1", "8", "1", "14", "0", "0"]);
             for expected = ["Enter a number from 0 to 16", "Cancelled", "Returning to the main menu", ...
                     "No compatible saved", "Part A", "Part D", "dataset unavailable", ...
@@ -695,14 +706,22 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
                 selector = findall(fig, 'Tag', 'testing-method-filter');
                 filter = findall(fig, 'Tag', 'testing-result-filter');
                 testCase.verifyEqual(height(tableHandle.Data), attempt.NumEvaluationSamples);
+                labels = ["Male"; "Female"];
+                testCase.verifyEqual(tableHandle.Data.("Ground truth"), labels(1 + attempt.Dataset.Predictions(1).Labels));
+                for item = reshape(attempt.Dataset.Predictions, 1, [])
+                    testCase.verifyEqual(tableHandle.Data.(item.Method + " prediction"), labels(1 + item.Predictions));
+                    testCase.verifyEqual(tableHandle.Data.(item.Method + " score"), item.Scores);
+                end
+                allRows = tableHandle.Data;
                 tableHandle.CellSelectionCallback(tableHandle, struct('Indices', [1 1]));
                 preview = findall(fig, 'Tag', 'testing-image-preview');
                 testCase.verifyNotEmpty(findall(preview, 'Type', 'image'));
                 selector.Value = char(attempt.Records(1).Method);
                 selector.ValueChangedFcn(selector, []);
+                prediction = attempt.Dataset.Predictions(1);
+                testCase.verifyEqual(tableHandle.Data.(prediction.Method + " prediction"),labels(1 + prediction.Predictions));
                 filter.Value = 'incorrect';
                 filter.ValueChangedFcn(filter, []);
-                prediction = attempt.Dataset.Predictions(1);
                 testCase.verifyEqual(tableHandle.Data.Sample, find(prediction.Labels ~= prediction.Predictions));
                 filter.Value = 'correct';
                 filter.ValueChangedFcn(filter, []);
@@ -714,7 +733,7 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
                 movefile(config.TestingPath, config.TestingPath + "-offline");
                 offline = demoPresentation.showTestingDashboard(attempt.OutputDirectory, config.OutputDirectory);
                 rows = findall(offline, 'Tag', 'testing-prediction-table');
-                testCase.verifyEqual(height(rows.Data), attempt.NumEvaluationSamples);
+                testCase.verifyEqual(rows.Data, allRows);
                 movefile(config.TestingPath + "-offline", config.TestingPath);
             end
             config.ShowFigures = false;
@@ -1032,6 +1051,8 @@ classdef TestDemoWorkflow < matlab.unittest.TestCase
             % Course-profile and official metadata fixtures exercise labels only.
             course = result.Baseline;
             course.Metadata.Dataset.MatchesExpectedProfile = true;
+            course.Metadata.Dataset.TrainingProfile = "official";
+            course.Metadata.Dataset.Synthetic = false;
             [stage, scope] = demoPresentation.cvProvenance(course);
             testCase.verifyEqual(stage, "Baseline CV");
             testCase.verifyTrue(startsWith(scope, "Course-profile training dataset"));

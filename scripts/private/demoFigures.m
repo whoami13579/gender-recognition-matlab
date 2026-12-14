@@ -48,7 +48,9 @@ for run = {baseline, nested}
 end
 if hasBaseline && hasNested
     context = "Course-profile training";
-    if options.Synthetic
+    if options.TrainingProfile == "general"
+        context = "General real training";
+    elseif options.Synthetic
         context = "Synthetic fixture";
     end
     plotCrossValidationComparison(baseline, nested, staging, context);

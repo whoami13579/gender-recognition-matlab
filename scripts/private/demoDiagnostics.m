@@ -2,7 +2,7 @@ function output = demoDiagnostics(choice, options)
 % Execute a requested diagnostic exactly once and present its returned data.
 detailed = options.Verbosity ~= "summary";
 path = options.TrainingPath;
-scope = "Configured training dataset";
+scope = options.TrainingProfile + " training dataset";
 if options.Synthetic
     scope = "Synthetic fixture training dataset";
 end
@@ -10,6 +10,8 @@ switch choice
     case 1
         fprintf('Analyzing the configured training dataset.\n');
         [output.Dataset, preprocessor] = run_dataset_analysis(path, struct(), detailed);
+        output.Dataset.TrainingProfile = options.TrainingProfile;
+        fprintf('Training profile: %s\n',options.TrainingProfile);
         pages = demoPresentation.preparationPages(output.Dataset, "dataset", scope);
         showDemoPages("Training dataset", pages, options, ...
             @(parent) demoDatasetPreview(parent, preprocessor, options));
@@ -27,7 +29,10 @@ switch choice
         fprintf('Fitting Fisher LDA for the requested training diagnostic.\n');
         [output.LDA, data] = run_lda_analysis(path, struct(), struct(), [], detailed);
 end
-if options.Synthetic
+data.TrainingProfile = options.TrainingProfile;
+if options.TrainingProfile == "general"
+    data.Scope = data.Scope + " | General real training";
+elseif options.Synthetic
     data.Scope = data.Scope + " | Synthetic fixture";
 end
 try
