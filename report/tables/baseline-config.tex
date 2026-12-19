@@ -1,0 +1,20 @@
+% Fixed baseline settings from docs/zh-TW/cross-validation-experiments.md.
+% Check them against the frozen-configurations.json of the run you report.
+\begin{table}[htbp]
+  \centering
+  \caption{交叉驗證固定基準設定}
+  \label{tab:baseline-config}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    元件 & 設定 \\
+    \midrule
+    前處理 & $64\times64$ 灰階、倍精度、強度縮放至 $[0,1]$，4096 維輸入 \\
+    PCA & 保留 40 個主成分 \\
+    Fisher LDA & 相對正則化係數 $\rho = 0.01$，輸出 1 維 \\
+    貝氏分類器 & 各類別完整共變異數、經驗先驗、相對正則化係數 0.01 \\
+    MLP & 16 個 tanh 隱藏單元、學習率 0.01、動量 0.9、300 epochs、\\
+        & 批次大小 16、L2 係數 $10^{-4}$、訓練資料標準化、亂數種子 42 \\
+    \bottomrule
+  \end{tabular}
+  \FigureSource{本專題儲存庫文件 \path{docs/zh-TW/cross-validation-experiments.md}；撰寫時請以實際引用之執行紀錄核對。}
+\end{table}

@@ -1,0 +1,57 @@
+% Final written report: gender recognition from face images.
+% Build with XeLaTeX via latexmk from this directory:  latexmk
+% See README.md for dependencies, fonts and the CCU format mapping.
+\documentclass[12pt, a4paper, oneside, openany, zihao=false, fontset=none,
+  scheme=chinese]{ctexbook}
+
+% Optional font overrides; see README.md.
+% \newcommand\ReportCJKFont{Noto Serif CJK TC}
+% \newcommand\ReportLatinFont{Times New Roman}
+
+% review: writing notes visible, placeholders warn.
+% submission: notes hidden, any placeholder stops the build.
+% Add enmargins to use the English translation's 3 cm right margin.
+\usepackage[review]{ccureport}
+
+\addbibresource{references.bib}
+
+\input{config/metadata}
+\InputIfFileExists{config/metadata.local}{}{}
+
+\hypersetup{pdftitle={\PdfTitle}, pdflang={zh-TW}}
+
+\begin{document}
+
+\input{frontmatter/cover}
+
+% Order of the Chinese regulation text (一): abstracts, optional
+% acknowledgements, contents, list of tables (表次), list of figures (圖次).
+\frontmatter
+\input{frontmatter/abstract-zh}
+\input{frontmatter/abstract-en}
+% \input{frontmatter/acknowledgements}  % optional, at most one page
+\tableofcontents
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{\listtablename}
+\listoftables
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+
+\mainmatter
+\input{chapters/01_introduction}
+\input{chapters/02_theoretical_background}
+\input{chapters/03_methodology}
+\input{chapters/04_experiments}
+\input{chapters/05_conclusion}
+
+% References and appendices keep the Arabic page numbering (規範 10).
+\printbibliography[heading=bibintoc, title={參考文獻}]
+
+% Optional appendices: remove the lines below if none are needed.
+\appendix
+\input{appendices/a_reproducibility}
+
+\end{document}

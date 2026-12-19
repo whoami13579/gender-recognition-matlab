@@ -1,0 +1,74 @@
+\chapter{理論背景}
+\label{chap:theory}
+
+\begin{writingnote}
+本章說明方法的數學原理，符號需全章一致：$N$ 為樣本數、$D$ 為輸入特徵維度、$K$ 為投影後維度；列向量代表一筆樣本。
+實作細節（數值穩定化、正則化係數、預設值）放在第\ref{chap:methodology}章。
+各節可參考儲存庫 \path{docs/zh-TW/} 中對應的方法文件與課程講義章節。
+\end{writingnote}
+
+\section{主成分分析}
+\label{sec:pca}
+
+主成分分析（principal component analysis, PCA）在不使用類別標籤的情況下，尋找使投影後訓練資料變異量最大、等價於重建誤差最小的正交方向\parencite{duda2001pattern,jolliffe2002principal}。
+令訓練矩陣 $X\in\mathbb{R}^{N\times D}$ 的列平均為 $\bm{\mu}$，中心化後 $X_c = X - \bm{1}\bm{\mu}$，其經濟型奇異值分解為 $X_c = U\Sigma V^{\top}$。
+保留前 $K$ 個右奇異向量 $W = V_{:,1:K}$，投影為
+\begin{equation}
+  Z = (X - \bm{1}\bm{\mu})\,W ,
+  \label{eq:pca-projection}
+\end{equation}
+第 $i$ 個主成分的變異量為 $\lambda_i = \sigma_i^2/(N-1)$。
+
+\begin{writingnote}
+補充：保留維度 $K$ 與累積解釋變異量的關係、中心化後秩不超過 $\min(N-1, D)$，以及為何以 SVD 取代形成 $D\times D$ 共變異數矩陣。
+\end{writingnote}
+
+\section{Fisher 線性判別分析}
+\label{sec:lda}
+
+Fisher 線性判別分析（linear discriminant analysis, LDA）利用類別標籤，尋找使類別平均分離、同時類內變異較小的投影方向\parencite{fisher1936use,belhumeur1997eigenfaces}。
+令 $S_W$ 為類內散佈矩陣、$\bm{\delta} = (\bm{\mu}_1 - \bm{\mu}_0)^{\top}$ 為類別平均差，二類問題的 Fisher 準則為
+\begin{equation}
+  J(\bm{w}) = \frac{\bm{w}^{\top} S_B \bm{w}}{\bm{w}^{\top} S_W \bm{w}},
+  \qquad S_B = \bm{\delta}\bm{\delta}^{\top}.
+  \label{eq:fisher-criterion}
+\end{equation}
+當 $S_W$ 可逆時，最佳方向正比於 $S_W^{-1}\bm{\delta}$；二類問題只產生一個判別特徵。
+當 $D > N$ 時 $S_W$ 必為奇異，需加入正則化項 $\alpha I$，改解 $(S_W + \alpha I)\bm{w} = \bm{\delta}$。
+
+\begin{writingnote}
+說明 PCA 與 LDA 的差異（非監督與監督、保留變異量與類別可分性），以及奇異類內散佈矩陣為何出現在本專題的維度設定。
+\end{writingnote}
+
+\section{貝氏分類}
+\label{sec:bayes}
+
+在相同誤判代價下，最小錯誤率的貝氏決策規則選擇後驗機率較大的類別\parencite{duda2001pattern}。
+以多變量高斯分布描述類別條件機率密度 $p(\bm{z}\mid c)$ 時，對類別 $c$ 的對數判別函數為
+\begin{equation}
+  g_c(\bm{z}) = \log P(c) - \frac{K}{2}\log(2\pi)
+    - \frac{1}{2}\log\det\Sigma_c
+    - \frac{1}{2}(\bm{z}-\bm{\mu}_c)^{\top}\Sigma_c^{-1}(\bm{z}-\bm{\mu}_c),
+  \label{eq:gaussian-discriminant}
+\end{equation}
+二類問題以 $g_1(\bm{z}) - g_0(\bm{z})$ 作為連續分數。
+
+\begin{writingnote}
+說明先驗機率、最大概似估計、類別各自／共享／對角共變異數三種假設，及其決策邊界（二次或線性）與參數量的差異。
+\end{writingnote}
+
+\section{多層感知器}
+\label{sec:mlp}
+
+多層感知器（multilayer perceptron, MLP）由多個仿射轉換與非線性激活函數組成，可學習非線性決策邊界，並以倒傳遞演算法計算梯度\parencite{rumelhart1986learning,bishop2006pattern}。
+對第 $l$ 個隱藏層，前向運算為
+\begin{equation}
+  A_l = \tanh\!\left(A_{l-1} W_l + \bm{b}_l\right),
+  \label{eq:mlp-forward}
+\end{equation}
+輸出層產生一個 logit $t$，其對應的類別機率為 $p = \sigma(t) = 1/(1+e^{-t})$。
+訓練目標與參數更新規則詳見第\ref{sec:loss-and-updates}節。
+
+\begin{writingnote}
+補充：隱藏層寬度與參數量的關係、tanh 與 sigmoid 的角色、倒傳遞的鏈鎖律推導（可引用課程講義第 6 章）。
+\end{writingnote}
