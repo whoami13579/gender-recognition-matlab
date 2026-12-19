@@ -1,0 +1,34 @@
+% System flowchart drawn in TikZ, based on docs/zh-TW/lecture-reference.md
+% (system architecture) and docs/zh-TW/cross-validation-experiments.md.
+\begin{tikzpicture}[
+    node distance = 7mm and 6mm,
+    box/.style  = {draw, rounded corners=2pt, align=center, inner sep=4pt,
+                   minimum height=9mm, font=\small},
+    data/.style = {box, fill=gray!12},
+    proc/.style = {box, fill=white},
+    arrow/.style = {-{Stealth[length=2.2mm]}, thick},
+  ]
+  \node[data] (train) {訓練資料集\\200 張（男 100／女 100）};
+  \node[proc, below=of train] (split) {依受試者分組之分層五折切分};
+  \node[proc, below=of split] (prep) {前處理：灰階、$64\times64$、強度 $[0,1]$\\向量化為 4096 維};
+  \node[proc, below left=of prep, xshift=8mm] (pca) {PCA 投影};
+  \node[proc, below right=of prep, xshift=-8mm] (lda) {Fisher LDA 投影};
+  \node[proc, below=of pca] (cls1) {貝氏／MLP 分類器};
+  \node[proc, below=of lda] (cls2) {貝氏／MLP 分類器};
+  \node[proc, anchor=north, yshift=-7mm] (cv) at (prep |- cls1.south) {各折驗證：準確率、ROC、AUC、\\維度、參數量、訓練與推論時間};
+  \node[draw, dashed, inner sep=5pt, fit=(prep)(pca)(lda)(cls1)(cls2)(cv),
+        label={[font=\small]east:每折重複}] (fold) {};
+  \node[proc, below=of cv] (final) {以全部 200 張訓練影像重新擬合四種方法};
+  \node[data, below=of final] (test) {獨立測試資料集 100 張（男 50／女 50）\\準確率、ROC、AUC、推論時間};
+
+  \draw[arrow] (train) -- (split);
+  \draw[arrow] (split) -- (prep);
+  \draw[arrow] (prep) -| (pca);
+  \draw[arrow] (prep) -| (lda);
+  \draw[arrow] (pca) -- (cls1);
+  \draw[arrow] (lda) -- (cls2);
+  \draw[arrow] (cls1) |- (cv);
+  \draw[arrow] (cls2) |- (cv);
+  \draw[arrow] (cv) -- (final);
+  \draw[arrow] (final) -- (test);
+\end{tikzpicture}

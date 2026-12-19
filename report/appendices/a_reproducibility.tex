@@ -1,0 +1,20 @@
+\chapter{實驗重現步驟}
+\label{app:reproducibility}
+
+以下指令摘自儲存庫 \path{README.md}，於 MATLAB 中切換至儲存庫根目錄後執行。
+
+\begin{verbatim}
+setup;
+run_demo;                 % 互動選單：16 → 1 執行完整實驗流程
+run_tests;                % 合成資料之自動化測試
+\end{verbatim}
+
+無互動介面的批次執行：
+
+\begin{verbatim}
+matlab -batch "setup; run_demo('full', ShowFigures=false)"
+\end{verbatim}
+
+\begin{writingnote}
+列出報告實際採用之執行紀錄位置（例如 \path{results/demo/full-pipeline/run-*}）、程式版本（git commit）與 MATLAB 版本。不需要附錄時，可刪除 \path{main.tex} 中的 \verb|\appendix| 及其後的 \verb|\input|。
+\end{writingnote}

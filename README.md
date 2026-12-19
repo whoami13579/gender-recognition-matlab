@@ -41,7 +41,7 @@ For headless execution use `matlab -batch "setup; run_demo('full', ShowFigures=f
 
 Options 1–4 are optional diagnostics. Option 10 opens a local file picker. Existing batch actions, including `quick`, remain available, and `nested` and `complete` can also run without the menu. 選項 1–4 是選用分析，選項 10 可開啟本機圖片選擇視窗。既有批次動作（含 `quick`）仍可使用，並新增 `nested` 和 `complete`。
 
-[Demo and presentation guide](docs/en/demo-and-oral-presentation.md) · [展示與報告操作指南](docs/zh-TW/demo-and-oral-presentation.md) · [Editable slide sources](docs/presentation/README.md)
+[Demo and presentation guide](docs/en/demo-and-oral-presentation.md) · [展示與報告操作指南](docs/zh-TW/demo-and-oral-presentation.md) · [Editable slide sources](docs/presentation/README.md) · [Written report LaTeX source · 書面報告原始檔](report/README.md)
 
 ## 繁體中文導覽
 
