@@ -4,13 +4,17 @@
 \section{研究背景與動機}
 \label{sec:background}
 
-\begin{writingnote}
-說明人臉影像性別辨識的應用情境，以及本課程以 PCA、LDA、貝氏分類器與多層感知器（MLP）實作此問題的目的。
-引用時使用 \verb|\parencite| 或 \verb|\textcite| 指令，條目放在 \path{references.bib}；不得引用未實際查閱的資料。
-\end{writingnote}
+人臉影像性別辨識是典型的二元圖形識別問題：輸入一張人臉影像，輸出其對應的類別標籤。
+此問題可應用於人機互動、影像檢索與人口統計分析等情境，也適合作為課程中特徵擷取與分類器設計的綜合練習。
+原始影像的像素數量遠大於可取得的訓練樣本數，直接在像素空間估計機率模型或訓練分類器容易出現共變異數矩陣奇異、參數過多與過度擬合等問題，因此通常先將影像投影到低維子空間，再於該子空間中分類。
 
 以子空間投影擷取人臉特徵的代表性方法包括以主成分分析建立的 Eigenfaces~\parencite{turk1991eigenfaces}，以及結合 Fisher 線性判別的 Fisherfaces~\parencite{belhumeur1997eigenfaces}。
-\Placeholder{研究背景與動機}
+前者不使用類別標籤，保留整體變異量最大的方向；後者利用標籤，尋找最能分開類別的方向。
+在分類端，以高斯分布描述類別條件機率的貝氏分類器具有明確的統計解釋\parencite{duda2001pattern}，多層感知器則能以倒傳遞學習非線性的決策邊界\parencite{rumelhart1986learning}。
+本專題依課程「性別辨識大挑戰」的要求，以相同的資料、切分與評估流程比較兩種特徵擷取方法與兩種分類器的四種組合，觀察特徵維度、模型容量與計算成本如何影響辨識效能。
+
+本報告的分類目標是資料集檔名所提供的「男性」與「女性」兩類標籤。
+臉部外觀不能代表個人的性別認同，因此本報告只把結果解讀為對此資料集標籤的預測能力。
 
 \section{專題目標}
 \label{sec:objectives}
@@ -23,19 +27,13 @@
   \item LDA + 多層感知器（LDA + MLP）。
 \end{enumerate}
 每種方法皆以訓練資料進行五折交叉驗證，比較分類準確率、ROC 曲線、AUC、特徵向量維度、模型參數量、訓練時間與推論時間；最終模型再以保留的獨立測試資料評估。
-
-\begin{writingnote}
-目標以課程專題說明文件為準（見儲存庫 \path{docs/zh-TW/project-requirements.md}）。如需在參考文獻列出課程講義或說明文件，請依授課教師指定的資訊新增條目。
-\end{writingnote}
+四種方法、特徵擷取與分類器皆以 MATLAB 基礎功能自行實作，未使用 Statistics and Machine Learning Toolbox 或 Deep Learning Toolbox。
 
 \section{報告架構}
 \label{sec:organization}
 
 第\ref{chap:theory}章介紹 PCA、LDA、貝氏分類與多層感知器的理論基礎；
 第\ref{chap:methodology}章說明資料集、前處理、特徵擷取、模型架構、訓練方式與評估流程；
-第\ref{chap:experiments}章呈現交叉驗證與獨立測試結果並進行討論；
+第\ref{chap:experiments}章呈現交叉驗證、最終模型與跨資料集驗證的結果並進行討論；
 第\ref{chap:conclusion}章總結本專題並提出未來工作。
-
-\begin{writingnote}
-課程規定書面報告至少包含「緒論、方法、實驗結果與分析、結論、參考文獻」。本範本將「方法」拆為第\ref{chap:theory}章（理論）與第\ref{chap:methodology}章（實作方法），兩章合起來對應課程要求的方法章節。
-\end{writingnote}
+課程要求的「方法」章節由第\ref{chap:theory}章（理論）與第\ref{chap:methodology}章（實作方法）共同構成。

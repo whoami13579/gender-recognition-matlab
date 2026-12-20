@@ -1,15 +1,15 @@
 \chapter{研究方法}
 \label{chap:methodology}
 
-\begin{writingnote}
-本章描述實際程式的做法與參數設定，內容須與儲存庫 \path{src/} 的實作及 \path{docs/zh-TW/} 文件一致。
-引用參數時，以所採用之執行紀錄（例如模型套件中的 \path{frozen-configurations.json}）為準，並註明對應的設定來源。
-\end{writingnote}
+本章描述實際程式的做法與參數設定，內容與儲存庫 \path{src/} 的實作及 \path{docs/zh-TW/} 文件一致。
+各項參數以實驗執行紀錄中的 \path{experiment-config.json} 與最終模型套件的 \path{frozen-configurations.json} 為準。
 
 \section{系統架構}
 \label{sec:system-overview}
 
 系統流程如圖\ref{fig:pipeline}所示：訓練資料經依受試者分組之五折切分後，每一折僅以該折的訓練子集擬合前處理、特徵投影與分類器，再以凍結的模型評估驗證子集；四種方法共用相同的切分與評估流程。
+交叉驗證完成後，以全部訓練影像重新擬合四種方法，凍結為最終模型，之後的測試只載入模型、不再擬合。
+程式提供互動選單 \texttt{run\_demo} 與批次指令兩種操作方式，訓練與測試資料夾路徑皆可由使用者指定。
 
 \begin{figure}[htbp]
   \centering
@@ -21,14 +21,19 @@
 \section{資料集}
 \label{sec:datasets}
 
-課程提供的訓練資料集包含 200 張人臉影像（男、女各 100 張），獨立測試資料集包含 100 張（男、女各 50 張），測試資料僅用於最終模型評估。
-本機驗證的訓練影像為 $640\times640\times3$ 的 RGB PNG；檔名格式為 \path{man_<person>_<image>.png} 與 \path{woman_<person>_<image>.png}，由檔名推得每類 50 個受試者編號、每個編號 2 張影像。
-標籤編碼為男性 $=0$、女性 $=1$，並以女性為 ROC 與 AUC 的正類別。
+課程規格的訓練資料集包含 200 張人臉影像（男、女各 100 張），獨立測試資料集包含 100 張（男、女各 50 張），測試資料僅用於最終模型評估。
+本專題先後取得兩份符合訓練資料規格的資料集，本報告稱為資料集 A 與資料集 B，兩者的組成相同：
+皆為 $640\times640\times3$ 的 RGB PNG，男、女各 100 張；檔名格式為 \path{man_<person>_<image>.png} 與 \path{woman_<person>_<image>.png}，由檔名推得每類 50 個受試者編號、每個編號 2 張影像。
+\begin{itemize}
+  \item 資料集 B 為目前的訓練資料，第\ref{chap:experiments}章的交叉驗證與最終模型皆以此資料集進行。
+  \item 資料集 A 為先前的訓練資料。以資料集 B 訓練的最終模型完全沒有看過資料集 A，因此本報告把資料集 A 作為跨資料集的回溯驗證（retrospective validation）。
+\end{itemize}
+兩份資料集以解碼後的像素逐張比對，沒有完全相同的影像，也沒有標籤衝突；
+兩者使用相同的檔名編號範圍，但檔名無法證明是否為同一批受試者。
+課程保留的正式測試集（男、女各 50 張）在撰寫本報告時尚未取得，因此第\ref{sec:independent-test}節只說明其狀態，回溯驗證結果另立小節呈現。
 
-\begin{writingnote}
-報告中不得放入可辨識個人的人臉影像、真實受試者編號或課程限制散布的資料。
-受試者編號僅來自檔名慣例，無法證明真實身分唯一，寫作時應如實說明。
-\end{writingnote}
+標籤編碼為男性 $=0$、女性 $=1$，並以女性為 ROC 與 AUC 的正類別。
+報告中不放入任何人臉影像或受試者編號。受試者編號僅來自檔名慣例，無法證明真實身分唯一。
 
 \section{影像前處理}
 \label{sec:preprocessing}
@@ -40,18 +45,21 @@
 \label{sec:feature-extraction}
 
 PCA 依式\eqref{eq:pca-projection}將 4096 維特徵投影至 $K$ 維；固定基準保留 $K = 40$。
-Fisher LDA 依式\eqref{eq:fisher-criterion}的正則化形式求得單一投影方向，正則化係數為 $\alpha = \rho\,\operatorname{tr}(S_W)/D$。
+由於 SVD 不固定奇異向量的正負號，實作將每個主成分翻轉為絕對值最大的元素為正，使投影座標在不同平台上可重現。
+Fisher LDA 依式\eqref{eq:fisher-criterion}的正則化形式求得單一投影方向，正則化係數為 $\alpha = \rho\,\operatorname{tr}(S_W)/D$，其中 $\rho$ 為無因次的相對係數。
+實作不建立 $D\times D$ 的散佈矩陣，而是對類內殘差矩陣做 QR 與 SVD 分解來求解。
 兩種投影皆只以該折訓練子集擬合，並以相同的平均與投影矩陣轉換驗證子集。
 
-\begin{writingnote}
-說明 PCA 的 $K$ 與 LDA 的 $\rho$ 如何選定（固定基準或巢狀交叉驗證搜尋），並引用表\ref{tab:baseline-config}。
-\end{writingnote}
+$K$ 與 $\rho$ 有兩種決定方式：固定基準直接採用表\ref{tab:baseline-config}的設定；巢狀交叉驗證則在每個外層訓練子集內以內層交叉驗證搜尋（見第\ref{sec:evaluation-protocol}節）。
 
 \section{分類器架構}
 \label{sec:classifiers}
 
-貝氏分類器以式\eqref{eq:gaussian-discriminant}計算兩類別的對數判別值，並以後驗對數勝算作為連續分數；固定基準採各類別完整共變異數與經驗先驗，並對共變異數加入相對正則化。
+貝氏分類器以式\eqref{eq:gaussian-discriminant}計算兩類別的對數判別值，並以後驗對數勝算作為連續分數。
+固定基準採各類別完整共變異數與經驗先驗，並對共變異數加上 $\alpha I$ 的相對正則化，$\alpha = \rho\,\operatorname{tr}(S_{\mathrm{pooled}})/K$。
+實作以 Cholesky 分解計算馬氏距離與對數行列式，避免直接求反矩陣。
 MLP 的預設架構為 $K \rightarrow 16 \rightarrow 1$：一個含 16 個單元的 tanh 隱藏層，輸出層產生單一 logit。
+MLP 的輸入先以訓練子集的平均與標準差逐欄標準化。
 兩種分類器皆在分數大於 0 時預測為女性。
 
 \section{激活函數、損失函數與參數更新}
@@ -64,14 +72,16 @@ MLP 的預設架構為 $K \rightarrow 16 \rightarrow 1$：一個含 16 個單元
       + \frac{\lambda}{2}\sum_{l}\lVert W_l\rVert_F^2 ,
   \label{eq:bce-loss}
 \end{equation}
-其中 $B$ 為小批次大小，偏置項不納入正則化。
+其中 $B$ 為小批次大小，偏置項不納入正則化；實作在 logit 域計算等價且數值穩定的 BCE。
 權重以 Glorot 均勻分布初始化\parencite{glorot2010understanding}，並以動量梯度下降\parencite{polyak1964some}更新每個參數 $\theta$：
 \begin{equation}
   \bm{v} \leftarrow \beta\bm{v} - \eta\nabla_{\theta} J, \qquad
   \theta \leftarrow \theta + \bm{v},
   \label{eq:momentum-update}
 \end{equation}
-其中 $\eta$ 為學習率、$\beta$ 為動量係數。固定基準的超參數列於表\ref{tab:baseline-config}。
+其中 $\eta$ 為學習率、$\beta$ 為動量係數。
+初始化與每個 epoch 的資料洗牌共用同一個固定種子的亂數流，相同資料與設定可重現相同的模型；訓練固定執行設定的 epoch 數，不使用提前停止。
+固定基準的超參數列於表\ref{tab:baseline-config}。
 
 \input{tables/baseline-config}
 
@@ -79,7 +89,16 @@ MLP 的預設架構為 $K \rightarrow 16 \rightarrow 1$：一個含 16 個單元
 \label{sec:evaluation-protocol}
 
 訓練資料以亂數種子 42 進行依受試者分組之分層五折切分，同一受試者編號的影像只會出現在同一折\parencite{kohavi1995study}。
-若進行超參數搜尋，則在每一外層訓練子集內再以四折內層交叉驗證選擇設定，避免以外層驗證資料選模造成偏差\parencite{varma2006bias}。
+每折驗證子集有 40 張影像（每類 20 張），訓練子集有 160 張。
+四種方法使用同一組切分，並進行兩種實驗：
+\begin{itemize}
+  \item 固定基準：四種方法皆使用表\ref{tab:baseline-config}的設定。
+  \item 巢狀交叉驗證：在每一外層訓練子集內再以四折內層交叉驗證選擇設定，避免以外層驗證資料選模造成偏差\parencite{varma2006bias}。
+    候選設定由固定基準出發，每次只改變一項：PCA 成分數 \{10, 20, 40\}、LDA 正則化 \{0.001, 0.01, 0.1, 1\}、貝氏共變異數結構 \{full, shared, diagonal\}、貝氏正則化 \{0.001, 0.01, 0.1\}、MLP 隱藏單元 \{8, 16, 32\}、學習率 \{0.005, 0.01, 0.02\}、epoch 數 \{100, 300, 500\} 與 L2 係數 \{0.0001, 0.001, 0.01\}。
+    四種方法依序有 7、8、11、12 個候選。選擇規則依序為：內層平均 AUC 最高、內層平均準確率最高、合計參數量最少、最早列出者。
+\end{itemize}
+最終模型的設定以同樣的候選與規則，在完整 200 張訓練影像上以另一組依受試者分組的四折切分選出，再以全部影像擬合。
+
 準確率定義為正確預測數除以評估樣本數；ROC 曲線以連續分數由高至低掃描門檻，AUC 為 ROC 曲線下面積\parencite{fawcett2006introduction}：
 \begin{equation}
   \mathrm{TPR} = \frac{\mathrm{TP}}{\mathrm{TP}+\mathrm{FN}}, \qquad
@@ -89,8 +108,11 @@ MLP 的預設架構為 $K \rightarrow 16 \rightarrow 1$：一個含 16 個單元
 \end{equation}
 AUC 等於隨機抽取一正類與一負類樣本時，正類分數較高的機率（同分計一半）\parencite{hanley1982meaning}。
 
-\begin{writingnote}
-另需說明：五折結果的彙整方式（平均與樣本標準差、混淆矩陣加總）、平均 ROC 的計算方式、參數量的計算範圍（投影係數與分類器參數分開計算），以及計時方式（兩次暖身、五次量測、計時範圍）。
-上述規則見 \path{docs/zh-TW/cross-validation-experiments.md} 與 \path{docs/zh-TW/evaluation-and-benchmarking.md}。
-各折標準差僅描述折間變異，不可解讀為信賴區間或統計顯著性。
-\end{writingnote}
+五折結果的彙整方式如下：
+\begin{itemize}
+  \item 準確率與 AUC 取五折的等權平均與樣本標準差（分母 $N-1$）；混淆矩陣將五折加總，列為實際類別、行為預測類別。
+  \item 平均 ROC 取各折 FPR 轉折點的聯集，在共同網格上平均各折 TPR；其曲線下面積等於各折 AUC 的平均。
+  \item 參數量分開計算：投影係數（PCA 為平均向量與 $K$ 個方向，共 $D(K+1)$ 個；LDA 為平均向量與一個方向，共 $2D$ 個）、MLP 的標準化係數，以及分類器參數（高斯模型的獨立統計參數含先驗，或 MLP 的所有權重與偏置）。前處理沒有可學習的參數。
+  \item 計時以兩次暖身、五次量測取中位數。訓練時間為在記憶體中擬合整條流程（前處理、投影、分類器）；推論時間為以 40 張驗證影像為一批，完成前處理、投影與分類的時間；另分別量測分類器本身的擬合與推論時間。讀檔、指標計算、輸出與繪圖不計入。
+\end{itemize}
+各折訓練子集互相重疊，標準差僅描述折間變異，不可解讀為信賴區間或統計顯著性。

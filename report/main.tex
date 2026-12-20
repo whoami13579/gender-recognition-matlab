@@ -8,15 +8,19 @@
 % \newcommand\ReportCJKFont{Noto Serif CJK TC}
 % \newcommand\ReportLatinFont{Times New Roman}
 
-% review: writing notes visible, placeholders warn.
 % submission: notes hidden, any placeholder stops the build.
+% review: writing notes visible, placeholders warn.
 % Add enmargins to use the English translation's 3 cm right margin.
-\usepackage[review]{ccureport}
+\usepackage[submission]{ccureport}
 
 \addbibresource{references.bib}
 
 \input{config/metadata}
-\InputIfFileExists{config/metadata.local}{}{}
+% The public build defines \ReportPublic and skips the git-ignored personal
+% details (build.ps1 -Public).
+\ifdefined\ReportPublic\else
+  \InputIfFileExists{config/metadata.local}{}{}
+\fi
 
 \hypersetup{pdftitle={\PdfTitle}, pdflang={zh-TW}}
 

@@ -3,7 +3,8 @@
 % the advisor, and the submission year and month. The thesis spine, oral
 % defence verification letter and authorization letter do not apply to a
 % course report and are omitted.
-\newcommand\Member[2]{#1 & #2 \\}
+\newcommand\Member[2]{\rule[-8pt]{0pt}{28pt}#1 && #2 \\}
+\hypersetup{pageanchor=false}
 \begin{titlepage}
   \thispagestyle{empty}
   \setstretch{1.25}
@@ -28,14 +29,19 @@
     \InstructorLabel & \Instructor \\
   \end{tabular}\par
   \vspace{12pt}
-  \begin{tabular}{@{}ll@{}}
-    \toprule
-    組員 & 學號 \\
-    \midrule
-    \Members
-    \bottomrule
-  \end{tabular}\par}
+  \ifdefined\ReportPublic
+    （公開版不列出組員姓名與學號）\par
+  \else
+    \begin{tabular}{@{}ll@{\hspace{2em}}l@{}}
+      \toprule
+      組員 && 學號 \\
+      \midrule
+      \Members
+      \bottomrule
+    \end{tabular}\par
+  \fi}
   \vfill
   {\zihao{3}\DateZh\par}
   {\zihao{4}\DateEn\par}
 \end{titlepage}
+\hypersetup{pageanchor=true}

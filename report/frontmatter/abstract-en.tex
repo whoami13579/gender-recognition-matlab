@@ -1,10 +1,13 @@
 \begin{englishabstract}
-\begin{writingnote}
-英文摘要內容須與中文摘要對應，同樣以一頁為限，並依規範使用兩倍行距。
-完成後檢查編譯紀錄中是否出現「English abstract exceeds one page」警告。
-\end{writingnote}
-
-\Placeholder{English abstract: purpose, methods, procedure and conclusions}
+This project builds a face-image gender recognition system in base MATLAB and compares four methods: PCA + Bayes, LDA + Bayes, PCA + MLP and LDA + MLP.
+Images are converted to $64\times64$ grayscale vectors with 4096 features; PCA keeps 40 components and a regularized Fisher LDA gives one discriminant feature.
+On 200 training images, subject-grouped stratified five-fold cross-validation and a nested hyperparameter search measured accuracy, ROC, AUC, feature dimension, parameter count, and training and inference time.
+All four methods reached 93.5--95.0\% accuracy and an AUC of 0.977--0.992, differences smaller than the fold-to-fold variation.
+LDA matched PCA with one feature and one-twentieth of the projection parameters.
+Inference took about 3.5 ms per image, almost all for preprocessing.
+Final models tested on a separate 200-image dataset with different imaging conditions fell to 50--70\% accuracy; the LDA methods were the most robust.
+LDA + Bayes offers the best overall balance.
+The official course test set was not yet available.
 
 \Keywords{Keywords: }{gender recognition, principal component analysis,
 linear discriminant analysis, Bayes classifier, multilayer perceptron,

@@ -1,0 +1,16 @@
+% Template for the personal cover details of the submitted copy.
+% 1. Copy this file to config/metadata.local.tex (git-ignored; never commit it).
+% 2. Replace each \FillBlank with a name or student ID, one \Member line per
+%    team member; delete unused lines.
+% 3. Rebuild: from report/, run  .\build.ps1   (see README.md).
+% A \FillBlank left in place prints an empty line for handwriting.
+\newcommand\FillBlank{\rule[-3pt]{4.5cm}{0.4pt}}
+\renewcommand\Team{\FillBlank}
+\renewcommand\Members{%
+  \Member{\FillBlank}{\FillBlank}%   e.g. \Member{王小明}{410410001}%
+  \Member{\FillBlank}{\FillBlank}%
+  \Member{\FillBlank}{\FillBlank}%
+  \Member{\FillBlank}{\FillBlank}%
+  \Member{\FillBlank}{\FillBlank}%
+  \Member{\FillBlank}{\FillBlank}%
+}

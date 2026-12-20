@@ -1,11 +1,8 @@
 \chapter{理論背景}
 \label{chap:theory}
 
-\begin{writingnote}
-本章說明方法的數學原理，符號需全章一致：$N$ 為樣本數、$D$ 為輸入特徵維度、$K$ 為投影後維度；列向量代表一筆樣本。
+本章符號全章一致：$N$ 為樣本數、$D$ 為輸入特徵維度、$K$ 為投影後維度；矩陣的每一列代表一筆樣本。
 實作細節（數值穩定化、正則化係數、預設值）放在第\ref{chap:methodology}章。
-各節可參考儲存庫 \path{docs/zh-TW/} 中對應的方法文件與課程講義章節。
-\end{writingnote}
 
 \section{主成分分析}
 \label{sec:pca}
@@ -17,11 +14,13 @@
   Z = (X - \bm{1}\bm{\mu})\,W ,
   \label{eq:pca-projection}
 \end{equation}
-第 $i$ 個主成分的變異量為 $\lambda_i = \sigma_i^2/(N-1)$。
+第 $i$ 個主成分的變異量為 $\lambda_i = \sigma_i^2/(N-1)$，前 $K$ 個成分的累積解釋變異比例為 $\sum_{i\le K}\lambda_i/\sum_{j}\lambda_j$。
+$K$ 越大，保留的影像細節越多，但後續分類器需估計的參數也越多。
 
-\begin{writingnote}
-補充：保留維度 $K$ 與累積解釋變異量的關係、中心化後秩不超過 $\min(N-1, D)$，以及為何以 SVD 取代形成 $D\times D$ 共變異數矩陣。
-\end{writingnote}
+中心化矩陣的秩不超過 $\min(N-1, D)$。
+本專題 $D = 4096$，而單折訓練子集只有 $N = 160$ 筆樣本，有效主成分至多 159 個。
+若先形成 $D\times D$ 的共變異數矩陣再做特徵分解，需要處理約 1{,}680 萬個元素，而且矩陣必然奇異；
+直接對 $N\times D$ 的 $X_c$ 做經濟型 SVD 可得到相同的主成分方向，計算量與記憶體需求都較小。
 
 \section{Fisher 線性判別分析}
 \label{sec:lda}
@@ -33,12 +32,14 @@ Fisher 線性判別分析（linear discriminant analysis, LDA）利用類別標�
   \qquad S_B = \bm{\delta}\bm{\delta}^{\top}.
   \label{eq:fisher-criterion}
 \end{equation}
-當 $S_W$ 可逆時，最佳方向正比於 $S_W^{-1}\bm{\delta}$；二類問題只產生一個判別特徵。
-當 $D > N$ 時 $S_W$ 必為奇異，需加入正則化項 $\alpha I$，改解 $(S_W + \alpha I)\bm{w} = \bm{\delta}$。
+當 $S_W$ 可逆時，最佳方向正比於 $S_W^{-1}\bm{\delta}$；$S_B$ 的秩為 1，因此二類問題只產生一個判別特徵。
+各類殘差的列總和為零，故 $\operatorname{rank}(S_W)\le\min(N-2, D)$。
+本專題 $D = 4096$ 遠大於 $N$，$S_W$ 必為奇異，需加入正則化項 $\alpha I$，改解 $(S_W + \alpha I)\bm{w} = \bm{\delta}$。
+$\alpha$ 越小，方向越偏向類內變異很小（甚至為零）的方向；$\alpha$ 越大，方向越接近類別平均差 $\bm{\delta}$。
 
-\begin{writingnote}
-說明 PCA 與 LDA 的差異（非監督與監督、保留變異量與類別可分性），以及奇異類內散佈矩陣為何出現在本專題的維度設定。
-\end{writingnote}
+PCA 與 LDA 的差異在於：PCA 為非監督式方法，保留整體變異量，所得方向不一定與類別有關；
+LDA 為監督式方法，直接以類別可分性為目標，二類時只輸出一維特徵。
+LDA 的一維特徵極為精簡，但也只保留一個方向的資訊，且在 $D \gg N$ 時容易過度貼合訓練資料。
 
 \section{貝氏分類}
 \label{sec:bayes}
@@ -51,11 +52,16 @@ Fisher 線性判別分析（linear discriminant analysis, LDA）利用類別標�
     - \frac{1}{2}(\bm{z}-\bm{\mu}_c)^{\top}\Sigma_c^{-1}(\bm{z}-\bm{\mu}_c),
   \label{eq:gaussian-discriminant}
 \end{equation}
-二類問題以 $g_1(\bm{z}) - g_0(\bm{z})$ 作為連續分數。
+二類問題以 $g_1(\bm{z}) - g_0(\bm{z})$，即後驗對數勝算，作為連續分數。
 
-\begin{writingnote}
-說明先驗機率、最大概似估計、類別各自／共享／對角共變異數三種假設，及其決策邊界（二次或線性）與參數量的差異。
-\end{writingnote}
+先驗機率 $P(c)$ 以訓練資料中各類別的比例估計；類別平均 $\bm{\mu}_c$ 與共變異數 $\Sigma_c$ 以最大概似估計求得。
+共變異數有三種常見假設：
+\begin{itemize}
+  \item 各類別完整共變異數（full）：兩類各有 $\Sigma_c$，決策邊界為二次曲面，共變異數參數量為 $K(K+1)$；
+  \item 共享共變異數（shared）：兩類共用一個 $\Sigma$，式\eqref{eq:gaussian-discriminant}的二次項相消，決策邊界為線性，參數量為 $K(K+1)/2$；
+  \item 對角共變異數（diagonal）：假設給定類別後各特徵獨立（高斯樸素貝氏），參數量為 $2K$。
+\end{itemize}
+完整共變異數的參數量隨 $K^2$ 成長，$K$ 稍大時就需要較多樣本才能穩定估計。
 
 \section{多層感知器}
 \label{sec:mlp}
@@ -67,8 +73,10 @@ Fisher 線性判別分析（linear discriminant analysis, LDA）利用類別標�
   \label{eq:mlp-forward}
 \end{equation}
 輸出層產生一個 logit $t$，其對應的類別機率為 $p = \sigma(t) = 1/(1+e^{-t})$。
-訓練目標與參數更新規則詳見第\ref{sec:loss-and-updates}節。
+tanh 讓隱藏層輸出落在 $(-1,1)$ 且以零為中心，sigmoid 則把輸出 logit 轉為機率。
+單一隱藏層含 $H$ 個單元時，$K \rightarrow H \rightarrow 1$ 網路的可訓練參數量為 $(K+1)H + (H+1)$，與輸入維度及隱藏層寬度成正比。
 
-\begin{writingnote}
-補充：隱藏層寬度與參數量的關係、tanh 與 sigmoid 的角色、倒傳遞的鏈鎖律推導（可引用課程講義第 6 章）。
-\end{writingnote}
+倒傳遞以鏈鎖律由輸出往輸入計算梯度。
+以平均二元交叉熵為損失時，輸出層對 logit 的梯度為 $(\sigma(t)-y)/B$，其中 $B$ 為小批次大小；
+往前一層傳遞時乘上權重轉置，再乘以 tanh 的導數 $1 - A_{l-1}^{2}$。
+訓練目標與參數更新規則詳見第\ref{sec:loss-and-updates}節。

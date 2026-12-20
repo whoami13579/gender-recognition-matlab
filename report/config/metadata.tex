@@ -1,20 +1,18 @@
-% Cover and PDF metadata. Values marked \Placeholder are unknown and must be
-% supplied by the team. Keep real names and student IDs out of the public
-% repository: copy this file to config/metadata.local.tex (git-ignored) and
-% redefine the fields there with \renewcommand. main.tex loads the local file
-% after this one when it exists.
+% Cover and PDF metadata. This file is public: it holds no names, student IDs
+% or team number. Put those in config/metadata.local.tex (git-ignored) with
+% \renewcommand; copy config/metadata.local.example.tex to start. main.tex
+% loads the local file after this one, except in the public build.
 
 % University and course
 \newcommand\UniversityZh{國立中正大學}
 \newcommand\UniversityEn{National Chung Cheng University}
-\newcommand\DepartmentZh{\Placeholder{系所名稱}}
-\newcommand\DepartmentEn{\Placeholder{Department name}}
+\newcommand\DepartmentZh{資訊工程學系}
+\newcommand\DepartmentEn{Department of Computer Science and Information Engineering}
 \newcommand\CourseZh{圖形識別}
 \newcommand\CourseEn{Pattern Recognition}
 \newcommand\ReportTypeZh{期末專題書面報告}
 \newcommand\ReportTypeEn{Final Project Report}
 
-% Working title; the team may revise it.
 \newcommand\TitleZh{人臉影像性別辨識：PCA 與 LDA 特徵擷取結合貝氏與多層感知器分類器之比較}
 \newcommand\TitleEn{Gender Recognition from Face Images: Comparing PCA and LDA
   Features with Bayes and Multilayer Perceptron Classifiers}
@@ -23,14 +21,13 @@
 
 % People. \InstructorLabel follows the course rather than a thesis advisor.
 \newcommand\InstructorLabel{授課教師}
-\newcommand\Instructor{\Placeholder{授課教師姓名}}
+\newcommand\Instructor{林維暘}
 \newcommand\TeamLabel{組別}
-\newcommand\Team{\Placeholder{組別}}
-% One \Member{姓名}{學號} per line. Add a line for each team member.
-\newcommand\Members{%
-  \Member{\Placeholder{組員姓名}}{\Placeholder{學號}}%
-}
+% Public defaults. The local file replaces them with the team number and one
+% \Member{姓名}{學號} line per team member.
+\newcommand\Team{（公開版不列出）}
+\newcommand\Members{}% the public edition prints a note instead
 
-% Submission date in the Republic of China calendar, e.g. 中華民國 115 年 12 月.
-\newcommand\DateZh{中華民國 \Placeholder{年} 年 \Placeholder{月} 月}
-\newcommand\DateEn{\Placeholder{Month Year}}
+% Submission date in the Republic of China calendar.
+\newcommand\DateZh{中華民國 115 年 12 月}
+\newcommand\DateEn{December 2026}
