@@ -73,6 +73,31 @@ MLP 的輸入先以訓練子集的平均與標準差逐欄標準化。
   \label{eq:bce-loss}
 \end{equation}
 其中 $B$ 為小批次大小，偏置項不納入正則化；實作在 logit 域計算等價且數值穩定的 BCE。
+
+為比較損失函數，另以 sigmoid 輸出的平方誤差作為對照：
+\begin{equation}
+  J_{s} = \frac{s}{B}\sum_{i=1}^{B}(p_i - y_i)^2 + \frac{\lambda}{2}\sum_{l}\lVert W_l\rVert_F^2 ,
+  \qquad s \in \bigl\{1, \tfrac{1}{2}\bigr\},
+  \label{eq:mse-loss}
+\end{equation}
+$s = 1$ 為標準均方誤差（mean squared error, MSE），$s = \tfrac{1}{2}$ 為講義的半平方誤差 $\tfrac{1}{2}(y-p)^2$，本報告稱為半尺度 MSE。
+兩種損失對輸出 logit 的梯度分別為
+\begin{equation}
+  \frac{\partial J}{\partial t_i} = \frac{1}{B}(p_i - y_i), \qquad
+  \frac{\partial J_{s}}{\partial t_i} = \frac{2s}{B}(p_i - y_i)\,p_i(1-p_i),
+  \label{eq:loss-gradients}
+\end{equation}
+推導見附錄\ref{app:mlp-derivation}。
+MSE 只用於第\ref{sec:loss-comparison}節的比較實驗，實作在 \path{report/experiments/} 的補充腳本中；正式程式與巢狀搜尋皆使用 BCE。
+
+本專題選擇 BCE 的依據是其理論性質，而不是實驗上的準確率優勢：
+\begin{itemize}
+  \item BCE 是伯努利分布的負對數概似，最小化 BCE 即以最大概似估計女性類別的機率 $p$，輸出 logit 即為對數勝算，與貝氏分類器的後驗對數勝算分數意義一致，兩種分類器都以 0 為門檻\parencite{bishop2006pattern}。
+  \item 式\eqref{eq:loss-gradients}中 MSE 的梯度多了 $p_i(1-p_i) \le \tfrac{1}{4}$ 的因子。預測錯誤且 sigmoid 飽和時（例如 $y_i = 1$、$p_i \to 0$），MSE 的梯度趨近於零，BCE 的梯度則接近 $-1/B$，錯誤仍能被修正。
+  \item 固定隱藏層時，BCE 對輸出層參數為凸函數（與 logistic regression 相同），經 sigmoid 的平方誤差則不是。
+\end{itemize}
+第\ref{sec:loss-comparison}節的實驗中，三種損失的驗證結果最多相差一張影像，因此本報告不主張 BCE 在這份資料上有實證的準確率優勢。
+
 權重以 Glorot 均勻分布初始化\parencite{glorot2010understanding}，並以動量梯度下降\parencite{polyak1964some}更新每個參數 $\theta$：
 \begin{equation}
   \bm{v} \leftarrow \beta\bm{v} - \eta\nabla_{\theta} J, \qquad
@@ -98,6 +123,13 @@ MLP 的輸入先以訓練子集的平均與標準差逐欄標準化。
     四種方法依序有 7、8、11、12 個候選。選擇規則依序為：內層平均 AUC 最高、內層平均準確率最高、合計參數量最少、最早列出者。
 \end{itemize}
 最終模型的設定以同樣的候選與規則，在完整 200 張訓練影像上以另一組依受試者分組的四折切分選出，再以全部影像擬合。
+
+另有兩項補充實驗，使用相同的資料集 B 與五個外層折，不做超參數搜尋：
+\begin{itemize}
+  \item PCA 維度：PCA + Bayes 與 PCA + MLP 分別固定 $K = 10$、20、40，其餘設定同固定基準（第\ref{sec:pca-dimension}節）。
+  \item 損失函數：PCA（$K = 40$）+ MLP 與 LDA + MLP 分別以 BCE、MSE 與半尺度 MSE 訓練（第\ref{sec:loss-comparison}節）。
+    三種損失共用相同的投影、標準化、初始權重、每個 epoch 的批次順序與其他超參數，只改變式\eqref{eq:bce-loss}或式\eqref{eq:mse-loss}的資料項。
+\end{itemize}
 
 準確率定義為正確預測數除以評估樣本數；ROC 曲線以連續分數由高至低掃描門檻，AUC 為 ROC 曲線下面積\parencite{fawcett2006introduction}：
 \begin{equation}

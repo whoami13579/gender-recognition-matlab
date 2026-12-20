@@ -2,7 +2,7 @@
 
 [Project home](../README.md)
 
-This directory holds the Traditional Chinese LaTeX source for the final written report. The course requires the report to follow the National Chung Cheng University (CCU) thesis format (「書面報告應依照國立中正大學學位論文格式撰寫」). The report is complete: every number, table and chart comes from one experiment run at commit `e77193c` (2026-12-20). The official course test set was not available, so its section states that status.
+This directory holds the Traditional Chinese LaTeX source for the final written report. The course requires the report to follow the National Chung Cheng University (CCU) thesis format (「書面報告應依照國立中正大學學位論文格式撰寫」). The report is complete: every number, table and chart comes from experiment runs at commit `e77193c` (2026-12-20). The main run produced the cross-validation, final-model and retrospective results; the supplementary PCA-dimension and loss-function experiments in [`experiments/`](experiments/README.md) reuse its folds. The official course test set was not available, so its section states that status.
 
 本目錄為期末書面報告的 LaTeX 原始檔，依國立中正大學學位論文格式規範調整為課程報告格式，已填入 2026-12-20 以程式版本 `e77193c` 完成的實驗結果。報告分為兩個版本：
 
@@ -84,6 +84,7 @@ report/
   chapters/                chapters 1–5
   appendices/              A reproduction steps, B LDA code, C MLP update-rule derivation
   code/fitLDA.m            copy of src/features/lda/fitLDA.m listed in appendix B
+  experiments/             supplementary PCA-dimension and loss-function scripts with aggregate results (§4.6–4.7)
   figures/                 TikZ flowchart and figures exported from MATLAB
   tables/                  table sources
   references.bib           bibliography (biblatex)

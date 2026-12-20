@@ -100,7 +100,7 @@ $H_l$ 經由 $A_{l-1}$ 依賴於 $H_{l-1}$。先對 $A_{l-1}$ 微分：
 \end{equation}
 其中 $\eta$ 為學習率、$\beta$ 為動量係數。展開兩步可得等價形式
 \begin{equation}
-  \theta^{(s+1)} = \theta^{(s)} - \eta\,\nabla_{\theta} J\bigl(\theta^{(s)}\bigr) + \beta\bigl(\theta^{(s)} - \theta^{(s-1)}\bigr),
+  \theta^{(\tau+1)} = \theta^{(\tau)} - \eta\,\nabla_{\theta} J\bigl(\theta^{(\tau)}\bigr) + \beta\bigl(\theta^{(\tau)} - \theta^{(\tau-1)}\bigr),
 \end{equation}
 即在一般梯度下降上加入前一步的位移，使連續同向的梯度累積加速、來回振盪的分量互相抵銷\parencite{polyak1964some}。
 以權重為例，代入式\eqref{eq:app-grad-w}，完整的更新規則為
@@ -113,6 +113,31 @@ $H_l$ 經由 $A_{l-1}$ 依賴於 $H_{l-1}$。先對 $A_{l-1}$ 微分：
 固定基準（表\ref{tab:baseline-config}）中 $\eta = 0.01$、$\beta = 0.9$、$B = 16$、$\lambda = 10^{-4}$，
 單折 160 筆訓練樣本每個 epoch 更新 10 次，300 個 epoch 共更新 3{,}000 次。
 
+\section{平方誤差損失的梯度}
+\label{sec:app-mse}
+
+第\ref{sec:loss-comparison}節的比較實驗以式\eqref{eq:mse-loss}的平方誤差取代交叉熵，$s = 1$ 為標準 MSE，$s = \tfrac{1}{2}$ 為講義的 $\tfrac{1}{2}(y-p)^2$。
+單一樣本的損失為 $\ell^{(s)}_i = s\,(p_i - y_i)^2$，對 $p_i$ 微分得 $2s(p_i - y_i)$，再乘上 sigmoid 的導數 $p_i(1-p_i)$：
+\begin{equation}
+  \frac{\partial \ell^{(s)}_i}{\partial t_i} = 2s\,(p_i - y_i)\,p_i(1-p_i) .
+\end{equation}
+目標函數 $J_s$ 對 $\ell^{(s)}_i$ 的係數同樣為 $1/B$，正則化項也相同，因此輸出層誤差為
+\begin{equation}
+  \Delta_L = \frac{2s}{B}\,(\bm{p}-\bm{y})\odot\bm{p}\odot(\bm{1}-\bm{p}) .
+  \label{eq:app-delta-mse}
+\end{equation}
+其餘各層的反向傳遞，以及權重與偏置的梯度，與式\eqref{eq:app-grad-w}、式\eqref{eq:app-grad-b}和式\eqref{eq:app-backprop}完全相同，只需以式\eqref{eq:app-delta-mse}取代式\eqref{eq:app-delta-output}；動量更新規則也不變。
+
+與式\eqref{eq:app-delta-output}相比，MSE 的輸出層誤差多了 $2s\,p_i(1-p_i)$ 的因子，其值介於 0 與 $s/2$ 之間：
+\begin{itemize}
+  \item 預測錯誤且 sigmoid 飽和時，例如 $y_i = 1$、$t_i \to -\infty$，BCE 的 $p_i - y_i \to -1$，MSE 的誤差卻因 $p_i \to 0$ 而趨近於零，錯得越嚴重的樣本反而幾乎不更新。
+  \item 即使在 $p_i = \tfrac{1}{2}$，MSE 的誤差也只有 BCE 的 $s/2$ 倍：標準 MSE 為一半，半尺度 MSE 為四分之一。
+\end{itemize}
+此外，$s$ 只縮放資料項的梯度。以學習率 $\eta$ 最小化 $s\,L + \frac{\lambda}{2}\sum_l\lVert W_l\rVert_F^2$ 的每一步為
+$-\eta\bigl(s\nabla L + \lambda W_l\bigr) = -(s\eta)\bigl(\nabla L + \tfrac{\lambda}{s} W_l\bigr)$，
+等同於以學習率 $s\eta$ 與 L2 係數 $\lambda/s$ 最小化未縮放的 $L$。
+因此在相同超參數下，兩種尺度的 MSE 收斂速度本來就不同，這不是損失函數本身的差異。
+
 \section{數值穩定的實作}
 
 直接計算 $\log p_i$ 與 $\log(1-p_i)$ 在 $|t_i|$ 很大時會溢位或得到 $\log 0$。
@@ -123,3 +148,7 @@ $H_l$ 經由 $A_{l-1}$ 依賴於 $H_{l-1}$。先對 $A_{l-1}$ 微分：
 右式中指數的輸入恆不為正，不會溢位。
 同理 $p_i - y_i = (1-2y_i)\,\sigma(m_i)$，實作依 $m_i$ 的正負選擇 $\sigma(m_i) = 1/(1+e^{-m_i})$ 或 $e^{m_i}/(1+e^{m_i})$ 的形式計算，
 避免 $p_i$ 接近 $y_i$ 時兩個相近數相減的誤差。
+
+平方誤差的實作沿用相同的 $m_i$：$p_i - y_i = (1-2y_i)\,\sigma(m_i)$，而 $p_i(1-p_i) = e^{-|t_i|}/\bigl(1+e^{-|t_i|}\bigr)^2$ 也只使用不為正的指數輸入。
+這部分只用於比較實驗，位於 \path{report/experiments/run_supplementary_experiments.m} 的 \texttt{squaredErrorObjective}；
+同一腳本在訓練前以中央差分檢查 BCE、MSE 與半尺度 MSE 的解析梯度，最大相對誤差約 $10^{-8}$。

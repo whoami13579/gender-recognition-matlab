@@ -1,0 +1,71 @@
+{
+  "GeneratedUTC": "2026-12-20T14:45:36Z",
+  "CodeCommit": "e77193ca82ef12658e2636ea34ad7440eecc4e88",
+  "CodeTrackedTreeClean": true,
+  "MATLABVersion": "26.1.0.3346908 (R2026a) Update 5",
+  "ComputeThreads": 6,
+  "Dataset": {
+    "Label": "B",
+    "DecodedSHA256": "e5d3693ec088b9d6637d1a7bfa705f1fc888739acae4e2ac57a889e4e9e7d771",
+    "NumImages": 200,
+    "ClassCounts": [
+      100,
+      100
+    ]
+  },
+  "BaselineRun": "run-tp70529e80_8a5b_40c9_8fa0_7614380d9036",
+  "Partition": {
+    "NumFolds": 5,
+    "RandomSeed": 42,
+    "GroupBySubject": true
+  },
+  "PipelineConfiguration": {
+    "Preprocessing": {
+      "Grayscale": true,
+      "ImageSize": [
+        64,
+        64
+      ],
+      "OutputType": "double",
+      "IntensityScaling": "unit"
+    },
+    "PCA": {
+      "NumComponents": 40
+    },
+    "LDA": {
+      "Regularization": 0.01
+    },
+    "Bayes": {
+      "CovarianceType": "full",
+      "PriorType": "empirical",
+      "Regularization": 0.01
+    },
+    "MLP": {
+      "HiddenLayerSizes": 16,
+      "Activation": "tanh",
+      "LearningRate": 0.01,
+      "Momentum": 0.9,
+      "MaxEpochs": 300,
+      "BatchSize": 16,
+      "L2Regularization": 0.0001,
+      "Standardize": true,
+      "RandomSeed": 42
+    }
+  },
+  "LossDefinitions": {
+    "BCE": "mean(-y*log(p) - (1-y)*log(1-p)); production mlpInternal.batchObjective",
+    "MSE": "mean((p - y).^2), p = sigmoid(t)",
+    "HalfMSE": "0.5*mean((p - y).^2), p = sigmoid(t)",
+    "Regularization": "plus (lambda/2)*sum of squared weights (no biases) for every loss"
+  },
+  "Checks": {
+    "GradientRelativeError": {
+      "BCE": 1.4474380107646663E-8,
+      "MSE": 1.0126497771533773E-8,
+      "HalfMSE": 9.64207121263716E-9
+    },
+    "PCA40MaxDifferenceFromBaseline": 1.1102230246251565E-16,
+    "BCEMaxDifferenceFromFitMLP": 0,
+    "BCEMaxDifferenceFromBaseline": 1.1102230246251565E-16
+  }
+}
