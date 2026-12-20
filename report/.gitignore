@@ -1,0 +1,22 @@
+# Build output from latexmk (out_dir/aux_dir = build/)
+/build/
+
+# LaTeX intermediates if built without latexmk
+*.aux
+*.bbl
+*.bcf
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.log
+*.lot
+*.out
+*.run.xml
+*.synctex.gz
+*.toc
+*.xdv
+/main.pdf
+
+# Private cover details (names, student IDs)
+/config/metadata.local.tex

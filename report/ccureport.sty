@@ -1,0 +1,215 @@
+% ccureport.sty -- page layout, fonts and helpers for a course report that
+% follows the National Chung Cheng University (CCU) thesis format
+% (國立中正大學學位論文格式規範, 90 年 01 月修訂). Written for this repository;
+% no code was copied from third-party templates. See README.md for the
+% requirement-by-requirement mapping and the documented adaptations.
+%
+% Package options
+%   review         (default) show writing notes; placeholders give warnings
+%   submission     hide writing notes; any remaining placeholder is an error
+%   zhmargins      (default) margins from the Chinese regulation text:
+%                  top 2.5 cm, bottom 2.5 cm, left 3 cm, right 2 cm
+%   enmargins      margins from the English translation: left and right 3 cm
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{ccureport}[2026/12/20 CCU thesis-format course report]
+
+\RequirePackage{iftex}
+\RequireXeTeX
+
+\newif\ifccu@submission
+\newif\ifccu@enmargins
+\DeclareOption{review}{\ccu@submissionfalse}
+\DeclareOption{submission}{\ccu@submissiontrue}
+\DeclareOption{zhmargins}{\ccu@enmarginsfalse}
+\DeclareOption{enmargins}{\ccu@enmarginstrue}
+\DeclareOption*{\PackageWarning{ccureport}{Unknown option `\CurrentOption'}}
+\ExecuteOptions{review,zhmargins}
+\ProcessOptions\relax
+
+% ---------------------------------------------------------------------------
+% Paper and margins (規範 7, 8)
+% The page number baseline sits 1.5 cm above the bottom edge:
+% bottom margin 2.5 cm - footskip 1.0 cm = 1.5 cm.
+\ifccu@enmargins
+  \def\ccu@rightmargin{3cm}
+\else
+  \def\ccu@rightmargin{2cm}
+\fi
+\RequirePackage[a4paper, top=2.5cm, bottom=2.5cm, left=3cm,
+  right=\ccu@rightmargin, footskip=1cm]{geometry}
+
+% ---------------------------------------------------------------------------
+% Fonts (English regulation 11.2: Chinese 標楷體 / 細明體 12 pt;
+% English Times New Roman 12 pt). Free fallbacks are used when the
+% Windows fonts are not installed. Override before \usepackage{ccureport}:
+%   \newcommand\ReportCJKFont{<font name>}
+%   \newcommand\ReportLatinFont{<font name>}
+\def\ccu@cjkchoice{}
+\def\ccu@latinchoice{}
+\newcommand\ccu@trycjk[1]{%
+  \ifx\ccu@cjkchoice\@empty
+    \IfFontExistsTF{#1}{\def\ccu@cjkchoice{#1}}{}%
+  \fi}
+\newcommand\ccu@trylatin[1]{%
+  \ifx\ccu@latinchoice\@empty
+    \IfFontExistsTF{#1}{\def\ccu@latinchoice{#1}}{}%
+  \fi}
+
+\@ifundefined{ReportCJKFont}{}{\ccu@trycjk{\ReportCJKFont}}
+\ccu@trycjk{DFKai-SB}          % 標楷體, Windows (kaiu.ttf)
+\ccu@trycjk{TW-Kai}            % 全字庫正楷體, free download
+\ccu@trycjk{AR PL UKai TW}     % fonts-arphic-ukai (Linux)
+\ccu@trycjk{Noto Serif CJK TC} % fonts-noto-cjk (Linux), Ming style
+\ifx\ccu@cjkchoice\@empty
+  \PackageError{ccureport}{No Traditional Chinese font found}{Install one of
+    DFKai-SB, TW-Kai, AR PL UKai TW or Noto Serif CJK TC, or define
+    \string\ReportCJKFont. See report/README.md.}
+\else
+  \setCJKmainfont{\ccu@cjkchoice}[AutoFakeBold=2.5, AutoFakeSlant=0.2]
+  \setCJKsansfont{\ccu@cjkchoice}[AutoFakeBold=2.5, AutoFakeSlant=0.2]
+  \setCJKmonofont{\ccu@cjkchoice}[AutoFakeBold=2.5, AutoFakeSlant=0.2]
+\fi
+
+\@ifundefined{ReportLatinFont}{}{\ccu@trylatin{\ReportLatinFont}}
+\ccu@trylatin{Times New Roman}
+\ccu@trylatin{TeX Gyre Termes}
+\ifx\ccu@latinchoice\@empty
+  \IfFontExistsTF{texgyretermes-regular.otf}{%
+    \def\ccu@latinchoice{TeX Gyre Termes}%
+    \setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular,
+      BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]}{%
+    \PackageWarning{ccureport}{Neither Times New Roman nor TeX Gyre Termes
+      was found; keeping Latin Modern}}%
+\else
+  \setmainfont{\ccu@latinchoice}
+\fi
+\AtBeginDocument{%
+  \typeout{ccureport: CJK font = \ccu@cjkchoice}%
+  \typeout{ccureport: Latin font = \ifx\ccu@latinchoice\@empty Latin
+    Modern\else\ccu@latinchoice\fi}}
+
+% ---------------------------------------------------------------------------
+% Line spacing: 1.5 x single spacing for the Chinese text (11.2). Floats and
+% footnotes stay single spaced through setspace. The English abstract uses
+% double spacing via the englishabstract environment.
+\RequirePackage{setspace}
+\setstretch{1.5}
+% Allow a little extra inter-word stretch for mixed Chinese and Latin lines.
+\setlength\emergencystretch{3em}
+\AddToHook{begindocument/end}{%
+  \typeout{ccureport: body baselineskip = \the\baselineskip}}
+
+% ---------------------------------------------------------------------------
+% Traditional Chinese names (ctex defaults to Simplified Chinese)
+\ctexset{
+  contentsname    = {目錄},
+  listfigurename  = {圖目錄},
+  listtablename   = {表目錄},
+  figurename      = {圖},
+  tablename       = {表},
+  bibname         = {參考文獻},
+  appendixname    = {附錄},
+  abstractname    = {摘要},
+  chapter = {
+    format     = \centering\zihao{3}\bfseries,
+    nameformat = {},
+    titleformat = {},
+    aftername  = \quad,
+    beforeskip = 0pt,
+    afterskip  = 24pt,
+  },
+  section    = {format = \zihao{4}\bfseries},
+  subsection = {format = \zihao{-4}\bfseries},
+}
+
+% Page numbers centred in the footer on every page, no running heads (8, 10)
+\pagestyle{plain}
+
+% ---------------------------------------------------------------------------
+% Mathematics, figures, tables and colour
+\RequirePackage{amsmath, amssymb, bm}
+\RequirePackage{graphicx}
+% MATLAB listings in the appendices (code copied into report/code/)
+\RequirePackage{listings}
+\lstset{language=Matlab, basicstyle=\ttfamily\footnotesize\linespread{1.0}\selectfont,
+  numbers=left, numberstyle=\tiny\color{gray}, frame=single, breaklines=true,
+  columns=fullflexible, keepspaces=true, showstringspaces=false,
+  keywordstyle=\color{blue!60!black}, commentstyle=\color{green!40!black}}
+\AtBeginDocument{\renewcommand\lstlistingname{程式碼}}
+\RequirePackage{booktabs, array}
+\RequirePackage{xcolor}
+\RequirePackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, fit}
+\RequirePackage{caption}
+\captionsetup{labelsep=quad, font=normalsize, skip=6pt}
+\graphicspath{{figures/}}
+
+% Source line directly under a figure or table taken from the literature (13)
+\newcommand\FigureSource[1]{%
+  \par\vspace{2pt}{\centering\small 資料來源：#1\par}}
+
+% ---------------------------------------------------------------------------
+% References: APA 7 author-year style through biblatex + biber (14)
+\RequirePackage[backend=biber, style=apa]{biblatex}
+
+% ---------------------------------------------------------------------------
+% Placeholders and writing notes
+\newcommand\Placeholder[1]{%
+  \ifccu@submission
+    \PackageError{ccureport}{Unfilled placeholder: #1}{Replace every
+      \string\Placeholder\space before building in submission mode.}%
+  \else
+    \PackageWarning{ccureport}{Unfilled placeholder: #1}%
+    {\color{red!70!black}【待填：#1】}%
+  \fi}
+
+\ifccu@submission
+  % Typeset into a discarded box so the notes never reach the PDF.
+  \newenvironment{writingnote}{\setbox\z@\vbox\bgroup}{\egroup}
+\else
+  \newenvironment{writingnote}{%
+    \par\smallskip
+    \begin{list}{}{\leftmargin=1em \rightmargin=0pt \topsep=0pt
+      \itemsep=0pt \parsep=0pt}%
+    \item[]\color{blue!45!black}\small\setstretch{1.2}%
+    \textbf{撰寫提示}\quad\ignorespaces}{%
+    \end{list}\par\smallskip}
+\fi
+
+% Include a MATLAB-exported figure when it exists, otherwise a framed box
+% that names the expected file. #1 file under figures/, #2 description.
+\newcommand\FigureOrPlaceholder[2]{%
+  \IfFileExists{figures/#1}{%
+    \includegraphics[width=0.8\linewidth]{#1}}{%
+    \fbox{\parbox[c][0.35\linewidth][c]{0.75\linewidth}{\centering
+      \Placeholder{#2}\\[4pt]\small 預期檔案：\texttt{figures/\detokenize{#1}}}}}}
+
+% ---------------------------------------------------------------------------
+% Front matter helpers
+\newcounter{ccu@abstractstart}
+\newcommand\ccu@abstractcheck[1]{%
+  \ifnum\value{page}>\value{ccu@abstractstart}\relax
+    \ifccu@submission
+      \PackageError{ccureport}{#1 exceeds one page}{The regulation limits
+        each abstract to one page.}%
+    \else
+      \PackageWarning{ccureport}{#1 exceeds one page}%
+    \fi
+  \fi}
+
+\newenvironment{chineseabstract}{%
+  \chapter*{摘要}\addcontentsline{toc}{chapter}{摘要}%
+  \setcounter{ccu@abstractstart}{\value{page}}}{%
+  \par\ccu@abstractcheck{Chinese abstract}\clearpage}
+
+\newenvironment{englishabstract}{%
+  \chapter*{Abstract}\addcontentsline{toc}{chapter}{Abstract}%
+  \setcounter{ccu@abstractstart}{\value{page}}%
+  \begin{spacing}{2}}{%
+  \end{spacing}\par\ccu@abstractcheck{English abstract}\clearpage}
+
+\newcommand\Keywords[2]{\par\bigskip\noindent\textbf{#1}#2\par}
+
+% ---------------------------------------------------------------------------
+\RequirePackage[hidelinks, bookmarksnumbered, pdfdisplaydoctitle]{hyperref}
+\endinput

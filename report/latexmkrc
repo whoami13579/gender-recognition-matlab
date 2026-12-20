@@ -1,0 +1,9 @@
+# latexmk configuration: XeLaTeX + biber, outputs in build/.
+# Usage from report/:  latexmk        (build/main.pdf)
+#                      latexmk -C     (remove generated files)
+@default_files = ('main.tex');
+$pdf_mode = 5;          # xelatex -> xdv -> pdf
+$xelatex = 'xelatex -interaction=nonstopmode -halt-on-error -file-line-error -synctex=1 %O %S';
+$bibtex_use = 2;        # run biber when needed; remove .bbl on clean
+$out_dir = 'build';
+$aux_dir = 'build';

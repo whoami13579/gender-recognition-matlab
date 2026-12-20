@@ -1,0 +1,49 @@
+\chapter{實驗重現步驟}
+\label{app:reproducibility}
+
+本報告的結果以程式版本 \texttt{e77193c}（git commit）、MATLAB R2026a Update 5 於第\ref{sec:environment}節的環境中產生。
+訓練資料（資料集 B）放在儲存庫根目錄的 \path{train/}，回溯驗證資料（資料集 A）放在 \path{test/}；兩者皆不納入版本控制。
+在 MATLAB 中切換至儲存庫根目錄後，依序執行：
+
+\begin{verbatim}
+setup;
+baseline = run_cross_validation("train");
+nested = run_cross_validation("train", struct('Mode', 'nested'));
+training = run_final_training("train", ...
+    NestedRun=nested.OutputDirectory, ...
+    BaselineRun=baseline.OutputDirectory, RequireRecommendations=true);
+run_independent_testing(training.OutputDirectory, "test", ...
+    EvaluationMode="retrospective");
+\end{verbatim}
+
+取得課程正式測試集後，將其放入 \path{test/}，以預設的正式模式執行最後一行（省略 \texttt{EvaluationMode}）即可。
+也可使用互動選單 \texttt{run\_demo}：選項 16 執行完整實驗流程，選項 12 執行獨立測試，選項 13 匯出圖表。
+各執行紀錄存放在本機 \path{results/} 之下，包含設定、切分索引、各折指標、計時、模型檔與 SHA-256 校驗碼。
+第\ref{chap:experiments}章的圖表由這些紀錄直接匯出；自動化測試可執行 \texttt{run\_tests}。
+
+第\ref{sec:pca-dimension}節與第\ref{sec:loss-comparison}節的補充實驗使用 \path{report/experiments/} 的兩個腳本。
+它們在 \texttt{e77193c} 的乾淨副本（例如以 \texttt{git worktree add --detach} 建立）中執行，讀取上述固定基準與巢狀執行紀錄：
+
+\begin{verbatim}
+setup;                                  % e77193c 副本的根目錄
+addpath("<repo>/report/experiments");
+run_supplementary_experiments(TRAIN, BASELINE_RUN, OUT);
+extract_inner_pca_dimension(NESTED_RUN, OUT);
+\end{verbatim}
+
+腳本會檢查程式版本、資料集指紋與切分，並確認 $K = 40$ 與 BCE 的各折結果和固定基準完全相同；任何一項檢查失敗即停止。
+彙整結果（各折準確率與 AUC、平均訓練曲線與執行資訊）存於 \path{report/experiments/results/}，不含影像、檔名或受試者編號。
+
+第\ref{sec:retrospective}節的資料分布統計使用相同的前處理與特徵擷取函式計算：
+
+\begin{verbatim}
+[imB, yB] = loadDataset("train");   [imA, yA] = loadDataset("test");
+pre = fitPreprocessor(imB);
+XB = transformImages(pre, imB);     XA = transformImages(pre, imA);
+brightness = mean(XA, 2);  contrast = std(XA, 0, 2);   % 每張影像
+p = fitPCA(XB, struct('NumComponents', 40));
+C = XA - p.Mean;  R = C - (C * p.Components) * p.Components';
+residualFraction = sum(R.^2, 'all') / sum(C.^2, 'all');
+lda = fitLDA(XB, yB, struct('Regularization', 1));
+zA = transformLDA(lda, XA);         % 兩類的平均與標準差
+\end{verbatim}

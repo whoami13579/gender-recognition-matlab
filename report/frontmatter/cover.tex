@@ -1,0 +1,47 @@
+% Cover (規範 2): university name in Chinese and English, department, report
+% type in place of the academic degree, title, authors, instructor in place of
+% the advisor, and the submission year and month. The thesis spine, oral
+% defence verification letter and authorization letter do not apply to a
+% course report and are omitted.
+\newcommand\Member[2]{\rule[-8pt]{0pt}{28pt}#1 && #2 \\}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+  \thispagestyle{empty}
+  \setstretch{1.25}
+  \centering
+  {\zihao{1}\bfseries \UniversityZh\par}
+  \vspace{4pt}
+  {\zihao{3}\UniversityEn\par}
+  \vspace{18pt}
+  {\zihao{3}\DepartmentZh\par}
+  {\zihao{4}\DepartmentEn\par}
+  \vspace{18pt}
+  {\zihao{2}\bfseries \CourseZh\ \ReportTypeZh\par}
+  {\zihao{4}\CourseEn\ \ReportTypeEn\par}
+  \vfill
+  {\zihao{2}\bfseries \TitleZh\par}
+  \vspace{12pt}
+  {\zihao{3}\TitleEn\par}
+  \vfill
+  {\zihao{4}
+  \begin{tabular}{@{}r@{：}l@{}}
+    \TeamLabel & \Team \\
+    \InstructorLabel & \Instructor \\
+  \end{tabular}\par
+  \vspace{12pt}
+  \ifdefined\ReportPublic
+    （公開版不列出組員姓名與學號）\par
+  \else
+    \begin{tabular}{@{}ll@{\hspace{2em}}l@{}}
+      \toprule
+      組員 && 學號 \\
+      \midrule
+      \Members
+      \bottomrule
+    \end{tabular}\par
+  \fi}
+  \vfill
+  {\zihao{3}\DateZh\par}
+  {\zihao{4}\DateEn\par}
+\end{titlepage}
+\hypersetup{pageanchor=true}

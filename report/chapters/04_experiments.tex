@@ -1,0 +1,409 @@
+\chapter{實驗結果與討論}
+\label{chap:experiments}
+
+本章所有數值與圖表皆來自同一次以程式版本 \texttt{e77193c} 完成的實驗（2026 年 12 月 20 日）：
+資料集 B 的固定基準與巢狀五折交叉驗證、以資料集 B 全部影像訓練的最終模型，以及最終模型在資料集 A 上的回溯驗證。
+第\ref{sec:pca-dimension}節的固定維度結果與第\ref{sec:loss-comparison}節為補充實驗，以同一程式版本、資料集 B 與相同的五個外層折另行執行；程式與彙整結果存放於 \path{report/experiments/}。
+圖表由 MATLAB 從儲存的執行紀錄直接匯出；準確率以百分比表示，標準差以百分點（pp）表示，時間單位為毫秒（ms）。
+
+\section{實驗環境}
+\label{sec:environment}
+
+\begin{table}[htbp]
+  \centering
+  \caption{實驗環境}
+  \label{tab:environment}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    項目 & 規格 \\
+    \midrule
+    作業系統 & Windows 11 專業版（10.0.26300） \\
+    處理器 & Intel Core i7-8700（3.20 GHz，6 核心 12 執行緒） \\
+    記憶體 & 64 GB \\
+    MATLAB & R2026a Update 5（26.1.0.3346908），僅使用基礎 MATLAB \\
+    計算執行緒上限 & 6 \\
+    程式版本 & git commit \texttt{e77193c} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{交叉驗證分類準確率}
+\label{sec:cv-accuracy}
+
+表\ref{tab:cv-results}彙整四種方法在資料集 B 五折交叉驗證中的準確率與 AUC，圖\ref{fig:cv-comparison}比較固定基準與巢狀交叉驗證。
+固定基準下四種方法的平均準確率介於 93.5\% 至 94.0\%，巢狀交叉驗證介於 93.5\% 至 95.0\%。
+200 張影像中，各方法答錯的張數在 10 到 14 張之間，方法間最大差距只有 3 張影像（1.5 pp），小於各方法本身 2.5 至 4.5 pp 的折間標準差。
+因此在這份資料上，四種方法的準確率沒有可明確區分的差異。
+
+值得注意的是，LDA 只用一維特徵，就達到與 PCA 40 維相同的準確率。
+二類問題中與類別有關的資訊集中在類別平均差的方向上，LDA 直接找出這個方向；PCA 則保留整體變異較大的方向，其中包含光線、姿態等與性別無關的變異，需要靠後續分類器再從 40 維中找出有用的組合。
+MLP 能學習非線性邊界，但在一維或 40 維的特徵上，並未比高斯貝氏分類器更準確，顯示此資料在投影後已接近線性可分，額外的模型容量沒有帶來好處。
+
+巢狀交叉驗證的結果與固定基準相近：PCA + Bayes 提高 1.0 pp、LDA + Bayes 提高 0.5 pp、PCA + MLP 降低 0.5 pp、LDA + MLP 不變，變化都在一張至兩張影像以內。
+各外層折選出的設定並不一致（見第\ref{sec:final-models}節），表示多個候選的內層表現相差極小，超參數搜尋在這份資料上的效益有限。
+
+\begin{table}[htbp]
+  \centering
+  \caption{資料集 B 五折交叉驗證結果（平均 $\pm$ 樣本標準差）}
+  \label{tab:cv-results}
+  \begin{tabular}{@{}llcccc@{}}
+    \toprule
+    實驗 & 方法 & 準確率（\%） & AUC & 特徵維度 & 分類器參數量 \\
+    \midrule
+    固定基準 & PCA + Bayes & $94.0 \pm 2.85$ & $0.9870 \pm 0.0200$ & 40 & 1,721 \\
+             & LDA + Bayes & $93.5 \pm 2.85$ & $0.9855 \pm 0.0204$ & 1  & 5 \\
+             & PCA + MLP   & $94.0 \pm 4.54$ & $0.9850 \pm 0.0200$ & 40 & 673 \\
+             & LDA + MLP   & $93.5 \pm 3.35$ & $0.9855 \pm 0.0204$ & 1  & 49 \\
+    \midrule
+    巢狀     & PCA + Bayes & $95.0 \pm 2.50$ & $0.9920 \pm 0.0179$ & 40 & 1,721 \\
+             & LDA + Bayes & $94.0 \pm 2.85$ & $0.9870 \pm 0.0210$ & 1  & 4--5 \\
+             & PCA + MLP   & $93.5 \pm 3.79$ & $0.9765 \pm 0.0280$ & 10--40 & 193--1,345 \\
+             & LDA + MLP   & $93.5 \pm 3.35$ & $0.9870 \pm 0.0210$ & 1  & 25--49 \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}{\small 巢狀實驗各折可能選到不同設定，表中以範圍表示。}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{cv-baseline-vs-nested.pdf}
+  \caption{固定基準與巢狀交叉驗證之準確率與 AUC 比較（誤差線為樣本標準差）}
+  \label{fig:cv-comparison}
+\end{figure}
+
+\section{ROC 曲線與 AUC}
+\label{sec:roc-auc}
+
+圖\ref{fig:cv-roc}為固定基準下四種方法的五折平均 ROC 曲線，AUC 依式\eqref{eq:roc-auc}計算。
+四條曲線都緊貼左上角，平均 AUC 介於 0.985 至 0.987，代表在絕大多數門檻下，女性影像的分數都高於男性影像，兩類分數的排序幾乎正確。
+曲線的差異集中在偽陽性率 0.1 以下的區段：PCA + Bayes 在偽陽性率 0.1 時即達到真陽性率 1，但在更低的偽陽性率下真陽性率較低；PCA + MLP 在最左側起點較高，之後上升較慢。
+兩個 LDA 方法使用相同的一維特徵，各折 AUC 完全相同，平均 ROC 曲線也重合，表示在本實驗中兩種分類器對驗證樣本的排序一致。
+
+各折 AUC 中，第 4 折是四種方法共同的最低值（0.950 至 0.953），其餘各折多在 0.99 以上。
+困難程度主要取決於該折的樣本組成，而不是方法本身；這也是折間標準差偏大的原因。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.72\linewidth]{cv-mean-roc.pdf}
+  \caption{四種方法之五折交叉驗證平均 ROC 曲線（固定基準）}
+  \label{fig:cv-roc}
+\end{figure}
+
+\section{混淆矩陣}
+\label{sec:confusion}
+
+圖\ref{fig:cv-confusion}為固定基準五折加總的混淆矩陣（實際類別為列、預測類別為行）。
+四種方法把女性誤判為男性的數量（7 至 8 張）都多於把男性誤判為女性的數量（4 至 5 張）；巢狀實驗也呈現同樣的傾向（女性誤判 7 至 8 張，男性誤判 2 至 6 張）。
+由於分類門檻固定為 0，這表示部分女性影像的分數落在略低於 0 的位置；若應用上更重視找出女性樣本，可以調整門檻，以 ROC 曲線在真陽性率與偽陽性率之間取捨。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{cv-confusion.pdf}
+  \caption{固定基準五折加總之混淆矩陣}
+  \label{fig:cv-confusion}
+\end{figure}
+
+\section{特徵維度與模型參數量}
+\label{sec:complexity}
+
+表\ref{tab:complexity}分開列出固定基準各方法的投影、標準化與分類器參數量。
+PCA 需儲存 4096 維平均向量與 40 個主成分方向，共 167,936 個係數；LDA 只需平均向量與一個方向，共 8,192 個，約為 PCA 的二十分之一。
+整體參數量主要由投影決定，分類器本身的參數相對很少。
+
+分類器參數量則取決於特徵維度與分類器形式。
+完整共變異數的高斯模型參數量隨 $K^2$ 成長：40 維時為 1,721 個（兩類平均 80 個、兩個共變異數矩陣 1,640 個、先驗 1 個），1 維時只有 5 個。
+MLP 的參數量與輸入維度及隱藏單元數成正比：$40 \rightarrow 16 \rightarrow 1$ 為 673 個，$1 \rightarrow 16 \rightarrow 1$ 為 49 個。
+參數量相差超過 300 倍的 PCA + Bayes 與 LDA + Bayes 準確率只差 0.5 pp，顯示在這份資料上，增加模型參數並沒有換來更好的辨識效能；
+在只有 160 筆訓練樣本的情況下，參數較少的模型反而較不容易過度擬合。
+
+\begin{table}[htbp]
+  \centering
+  \caption{固定基準之特徵維度與參數量}
+  \label{tab:complexity}
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    方法 & 特徵維度 & 投影 & 標準化 & 分類器 & 合計 \\
+    \midrule
+    PCA + Bayes & 40 & 167,936 & 0  & 1,721 & 169,657 \\
+    LDA + Bayes & 1  & 8,192   & 0  & 5     & 8,197 \\
+    PCA + MLP   & 40 & 167,936 & 80 & 673   & 168,689 \\
+    LDA + MLP   & 1  & 8,192   & 2  & 49    & 8,243 \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}{\small 前處理沒有可學習的參數；原始輸入為 4096 維。}
+\end{table}
+
+\section{PCA 維度的影響}
+\label{sec:pca-dimension}
+
+本節比較 PCA 保留 $K = 10$、20、40 個主成分的效果。
+資料有兩個來源，評估範圍不同，不可直接混合比較：
+\begin{itemize}
+  \item 外層交叉驗證（表\ref{tab:pca-dimension-outer}）：補充實驗。固定 $K$，其餘設定同固定基準，以與表\ref{tab:cv-results}相同的五個外層折評估；$K = 40$ 的各折結果與固定基準完全相同。
+  \item 內層交叉驗證（表\ref{tab:pca-dimension-inner}）：取自巢狀交叉驗證的搜尋紀錄。每個外層折在其 160 張訓練影像內做四折內層切分（每折驗證 40 張），三個 $K$ 的候選只差在主成分數，且使用同一組內層折；表中為五個外層折之內層平均的平均與樣本標準差。
+    右側兩欄為在完整 200 張影像上選擇最終設定的四折搜尋（每折驗證 50 張）。
+    內層結果是選擇設定的依據，所用影像與外層驗證影像重疊，不是獨立的效能估計。
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \caption{固定 PCA 維度之外層五折交叉驗證結果（平均 $\pm$ 樣本標準差）}
+  \label{tab:pca-dimension-outer}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}llccrrr@{}}
+    \toprule
+    方法 & $K$ & 準確率（\%） & AUC & 答對張數 & 保留變異（\%） & 分類器參數 \\
+    \midrule
+    PCA + Bayes & 10 & $92.0 \pm 3.71$ & $0.9785 \pm 0.0271$ & 184 & 74.7 & 131 \\
+                & 20 & $94.0 \pm 2.24$ & $0.9880 \pm 0.0203$ & 188 & 83.7 & 461 \\
+                & 40 & $94.0 \pm 2.85$ & $0.9870 \pm 0.0200$ & 188 & 91.2 & 1,721 \\
+    \midrule
+    PCA + MLP   & 10 & $90.0 \pm 2.50$ & $0.9585 \pm 0.0194$ & 180 & 74.7 & 193 \\
+                & 20 & $93.0 \pm 4.11$ & $0.9785 \pm 0.0145$ & 186 & 83.7 & 353 \\
+                & 40 & $94.0 \pm 4.54$ & $0.9850 \pm 0.0200$ & 188 & 91.2 & 673 \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}{\small 答對張數為五折合計（共 200 張）；保留變異為各折訓練子集前 $K$ 個主成分之累積解釋變異比例的平均；
+  投影參數量為 $4096(K+1)$，即 45,056、86,016 與 167,936 個。}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{巢狀交叉驗證內層搜尋中不同 PCA 維度的結果}
+  \label{tab:pca-dimension-inner}
+  \begin{tabular}{@{}llcccc@{}}
+    \toprule
+         &     & \multicolumn{2}{c}{內層搜尋（五個外層折）} & \multicolumn{2}{c}{最終設定搜尋（200 張）} \\
+    \cmidrule(lr){3-4}\cmidrule(l){5-6}
+    方法 & $K$ & 準確率（\%） & AUC & 準確率（\%） & AUC \\
+    \midrule
+    PCA + Bayes & 10 & $92.38 \pm 1.35$ & $0.9699 \pm 0.0149$ & 93.0 & 0.9776 \\
+                & 20 & $93.63 \pm 1.62$ & $0.9823 \pm 0.0120$ & 94.0 & 0.9868 \\
+                & 40 & $95.38 \pm 1.80$ & $0.9873 \pm 0.0095$ & 95.5 & 0.9848 \\
+    \midrule
+    PCA + MLP   & 10 & $90.00 \pm 0.77$ & $0.9628 \pm 0.0185$ & 90.0 & 0.9607 \\
+                & 20 & $91.75 \pm 0.81$ & $0.9775 \pm 0.0075$ & 92.0 & 0.9716 \\
+                & 40 & $92.50 \pm 0.88$ & $0.9793 \pm 0.0069$ & 92.5 & 0.9732 \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}{\small 內層搜尋為平均 $\pm$ 樣本標準差；五個外層訓練子集彼此重疊，標準差不是獨立重複的變異。}
+\end{table}
+
+兩種評估的趨勢一致：$K = 10$ 最差。
+外層結果中，從 10 維增加到 20 維，PCA + Bayes 多答對 4 張（+2.0 pp），PCA + MLP 多答對 6 張（+3.0 pp）；10 個主成分只保留約 75\% 的變異，捨棄的方向中仍含有與性別有關的資訊。
+20 維與 40 維則難以區分：PCA + Bayes 兩者都答對 188 張，AUC 只差 0.001；PCA + MLP 的 40 維多答對 2 張（1.0 pp），但這個差距遠小於 4.1 至 4.5 pp 的折間標準差。
+內層結果以 40 維的平均最高。PCA + Bayes 在五個外層折中都以 40 維的內層 AUC 最高；PCA + MLP 則分別有兩折、兩折與一折以 40、20 與 10 維最高，巢狀搜尋實際選到的維度也不一致（第\ref{sec:final-models}節）。
+
+維度增加的代價是參數量：投影參數與 $K+1$ 成正比，完整共變異數的貝氏分類器參數從 131 個增加到 1,721 個，MLP 從 193 個增加到 673 個。
+在這份資料上，20 維只用約一半的投影參數就達到與 40 維相近的效能。
+固定基準採用的 40 維在兩種評估中都不比 20 維差，因此作為基準是合理的，但本實驗不足以證明 40 維優於 20 維。
+
+\section{損失函數的比較}
+\label{sec:loss-comparison}
+
+本節比較式\eqref{eq:bce-loss}的 BCE 與式\eqref{eq:mse-loss}的 MSE（$s = 1$）及半尺度 MSE（$s = \tfrac{1}{2}$），實驗設計見第\ref{sec:evaluation-protocol}節。
+BCE 直接呼叫正式程式的目標函數，各折的驗證 logit 與每個 epoch 的訓練損失都與正式的 \texttt{fitMLP} 完全相同。
+實驗前先以中央差分檢查三種損失的解析梯度，最大相對誤差約 $10^{-8}$。
+結果列於表\ref{tab:loss-comparison}。
+
+\begin{table}[htbp]
+  \centering
+  \caption{BCE 與 MSE 之外層五折交叉驗證比較（平均 $\pm$ 樣本標準差）}
+  \label{tab:loss-comparison}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+               &              &     & 預測與 BCE & 初始訓練 & 訓練準確率 \\
+    損失 & 準確率（\%） & AUC & 不同（張） & 準確率（\%） & 達 100\% 之 epoch \\
+    \midrule
+    \multicolumn{6}{@{}l}{PCA（$K = 40$）+ MLP} \\
+    \quad BCE        & $94.0 \pm 4.54$ & $0.9850 \pm 0.0200$ & --- & 46.0  & 17 \\
+    \quad MSE        & $93.5 \pm 4.87$ & $0.9865 \pm 0.0197$ & 1   & 46.0  & 33 \\
+    \quad 半尺度 MSE & $93.5 \pm 4.87$ & $0.9860 \pm 0.0207$ & 1   & 46.0  & 64 \\
+    \midrule
+    \multicolumn{6}{@{}l}{LDA + MLP} \\
+    \quad BCE        & $93.5 \pm 3.35$ & $0.9855 \pm 0.0204$ & --- & 100.0 & 0 \\
+    \quad MSE        & $93.5 \pm 3.35$ & $0.9855 \pm 0.0204$ & 0   & 100.0 & 0 \\
+    \quad 半尺度 MSE & $93.5 \pm 3.35$ & $0.9855 \pm 0.0204$ & 0   & 100.0 & 0 \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}{\small 「預測與 BCE 不同」為 200 張驗證影像中預測類別與 BCE 不同的張數；初始訓練準確率為初始化後、更新前在訓練子集上的準確率（五折平均）；
+  最後一欄為五折平均訓練準確率首次達到 100\% 的 epoch，0 表示初始化時即已達到。}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{PCA + MLP}：三種損失訓練結束時的訓練準確率皆為 100\%。兩種 MSE 在 200 張驗證影像中只有 1 張（第 2 折）的預測與 BCE 不同，準確率低 0.5 pp；AUC 則高 0.0010 至 0.0015。差異遠小於折間標準差，三種損失在這份資料上沒有可區分的效能差異。
+  \item \textbf{LDA + MLP}：三種損失的各折準確率與 AUC 完全相同，各折 AUC 也與 LDA + Bayes 相同（表\ref{tab:cv-results}）。
+    一維的 LDA 特徵在訓練子集上已完全可分，網路初始化後、尚未更新時的訓練準確率即為 100\%；AUC 又只取決於驗證樣本在這一維特徵上的排序，任何保持此排序的分類器都會得到相同的 AUC。
+    因此這組比較在設計上無法區分損失函數，結果相同並不代表兩種損失等價。
+    口頭報告中「BCE 與 MSE 的驗證表現相同（93.5\%、AUC 0.9855）」即來自這組設定，只能在此範圍內解讀。
+  \item \textbf{收斂}：PCA + MLP 的五折平均訓練準確率在第 17 個 epoch（BCE）、第 33 個 epoch（MSE）與第 64 個 epoch（半尺度 MSE）達到 100\%，與 MSE 梯度多出 $p(1-p)$ 因子的推論一致。
+    但在固定學習率下，把資料項乘上常數 $s$ 等同於把學習率乘上 $s$、L2 係數除以 $s$，所以這裡比較的是損失與有效步長的組合，而不是單純的損失函數；本實驗也沒有量測訓練時間。
+\end{itemize}
+
+這項比較只在固定基準的超參數下進行，沒有為每種損失分別調整學習率或 epoch 數，驗證資料也只有 200 張（一張影像即為 0.5 pp）。
+綜合而言，MLP 採用 BCE 的依據是第\ref{sec:loss-and-updates}節的理論性質；本實驗只顯示在這份資料與設定下改用 MSE 不會明顯改變辨識效能，不足以說明 BCE 在準確率上較佳。
+
+\section{訓練與推論時間}
+\label{sec:timing}
+
+表\ref{tab:timing}與圖\ref{fig:cv-cost}列出固定基準五折的計時結果。
+完整流程的訓練時間為 593 至 910 ms。分段計時顯示，把 160 張 $640\times640$ 訓練影像轉成 $64\times64$ 灰階向量就需 542 至 560 ms，PCA 或 LDA 投影的擬合只需 22 至 29 ms；
+貝氏分類器的擬合不到 1 ms，MLP 則因固定訓練 300 個 epoch 需要 162 至 314 ms，成為四種方法訓練時間差異的主因。
+PCA + MLP 的分類器擬合時間約為 LDA + MLP 的兩倍，因為輸入維度與參數量較大。
+
+推論時間方面，40 張影像的完整推論需 141 至 153 ms，約每張 3.5 ms；單獨量測驗證影像的前處理即需 139 至 144 ms，可見推論時間幾乎全部花在影像前處理；
+分類器本身的推論只需 0.04 至 0.34 ms，比完整流程小三個數量級。
+四種方法完整推論時間的差異小於其折間標準差，在實際應用上可視為相同；若影像已預先完成前處理，LDA + Bayes 的分類器推論最快。
+計時結果會隨硬體與當下負載而變動，只適合在同一台電腦上比較相對快慢。
+
+\begin{table}[htbp]
+  \centering
+  \caption{固定基準之訓練與推論時間（ms，五折中位數之平均 $\pm$ 樣本標準差）}
+  \label{tab:timing}
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+         & \multicolumn{2}{c}{完整流程} & \multicolumn{2}{c}{分類器} \\
+    \cmidrule(lr){2-3}\cmidrule(l){4-5}
+    方法 & 訓練 & 推論（40 張） & 訓練 & 推論（40 張） \\
+    \midrule
+    PCA + Bayes & $605.5 \pm 45.2$ & $141.2 \pm 4.8$  & 0.937   & 0.338 \\
+    LDA + Bayes & $593.3 \pm 8.6$  & $144.8 \pm 20.9$ & 0.210   & 0.037 \\
+    PCA + MLP   & $909.5 \pm 50.8$ & $153.2 \pm 22.3$ & 314.278 & 0.099 \\
+    LDA + MLP   & $772.5 \pm 70.5$ & $140.8 \pm 13.2$ & 162.330 & 0.075 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{cv-cost.pdf}
+  \caption{固定基準之訓練與推論時間（深色為分類器，淺色為完整流程）}
+  \label{fig:cv-cost}
+\end{figure}
+
+\section{巢狀交叉驗證與最終模型}
+\label{sec:final-models}
+
+巢狀交叉驗證在五個外層折中選出的設定如下（其餘設定同固定基準）：
+\begin{itemize}
+  \item PCA + Bayes：五折皆保留 40 維；四折選擇貝氏正則化 0.1，一折選擇 0.001。
+  \item LDA + Bayes：兩折改用共享共變異數，其餘三折分別選擇 LDA 正則化 1（兩折）與 0.001（一折）。
+  \item PCA + MLP：五折各不相同，分別為 PCA 20 維、32 個隱藏單元、100 個 epoch、學習率 0.005 與 PCA 10 維。
+  \item LDA + MLP：兩折改用 8 個隱藏單元，其餘三折分別選擇 LDA 正則化 1（兩折）與 0.001（一折）。
+\end{itemize}
+外層搜尋共 760 次候選擬合，耗時 480 秒；在完整訓練集上選擇最終設定另耗時 118 秒。
+
+最終模型的設定在完整 200 張影像上以四折切分選出，結果列於表\ref{tab:final-models}。
+四個模型以全部 200 張影像擬合後存檔，重新載入後擬合狀態與 16 張驗證影像的分數皆與存檔前完全相同。
+
+\begin{table}[htbp]
+  \centering
+  \caption{最終模型（以資料集 B 全部 200 張影像訓練）}
+  \label{tab:final-models}
+  \begin{tabular}{@{}l>{\raggedright\arraybackslash}p{4.6cm}rrrr@{}}
+    \toprule
+         &          & 特徵 & 合計 & \multicolumn{2}{c}{訓練時間（ms）} \\
+    \cmidrule(l){5-6}
+    方法 & 選定設定 & 維度 & 參數量 & 分類器 & 完整流程 \\
+    \midrule
+    PCA + Bayes & PCA 40 維、完整共變異數、貝氏正則化 0.1 & 40 & 169,657 & 0.89 & 671.1 \\
+    LDA + Bayes & LDA 正則化 1、完整共變異數 & 1 & 8,197 & 0.16 & 683.2 \\
+    PCA + MLP   & PCA 40 維、8 個隱藏單元 & 40 & 168,353 & 193.8 & 840.7 \\
+    LDA + MLP   & LDA 正則化 1、16 個隱藏單元 & 1 & 8,243 & 203.0 & 863.0 \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}{\small 未列出的設定同表\ref{tab:baseline-config}；訓練時間為五次量測之中位數。}
+\end{table}
+
+\section{綜合比較}
+\label{sec:overall-comparison}
+
+綜合以上結果，四種方法在資料集 B 交叉驗證中的準確率（93.5\% 至 95.0\%）與 AUC（0.977 至 0.992）都很接近，差異在折間變異範圍內，因此選擇方法時應更重視模型大小、計算成本，以及在不同資料上的穩定性：
+\begin{itemize}
+  \item \textbf{PCA + Bayes}：交叉驗證的準確率與 AUC 略高，分類器訓練與推論都很快；但投影與共變異數參數最多，而且在第\ref{sec:retrospective}節的跨資料集驗證中完全失效。
+  \item \textbf{LDA + Bayes}：準確率與其他方法相當，參數量最少（合計 8,197 個，分類器只有 5 個），分類器訓練與推論最快，跨資料集時也是表現最好的方法之一。
+  \item \textbf{PCA + MLP}：可學習非線性邊界，但需要較長的訓練時間與較多參數，準確率沒有提升，折間標準差也最大，對超參數的選擇也最不穩定。
+  \item \textbf{LDA + MLP}：結果與 LDA + Bayes 幾乎相同，但訓練時間多出約 160 ms，額外的非線性能力在一維特徵上沒有發揮空間。
+\end{itemize}
+整體而言，LDA + Bayes 以最少的參數與最低的計算成本達到相同的辨識效能，並在跨資料集時最穩定，是本專題人臉性別辨識問題中較適合的方法。
+
+\section{獨立測試結果}
+\label{sec:independent-test}
+
+\subsection{課程正式測試集}
+\label{sec:official-test}
+
+課程保留的正式測試集（男、女各 50 張）在撰寫本報告時尚未取得，因此本報告沒有正式測試集的準確率、ROC、AUC 與推論時間。
+第\ref{sec:final-models}節的最終模型已凍結並驗證完畢；取得測試資料後，只需將影像放入 \path{test/} 資料夾並以互動選單選項 12 或 \texttt{run\_independent\_testing} 執行，程式只會載入模型評估，不會重新訓練。
+
+\subsection{跨資料集回溯驗證（資料集 A）}
+\label{sec:retrospective}
+
+為了在正式測試前了解模型在未看過資料上的表現，本節以資料集 B 訓練的最終模型評估資料集 A 的 200 張影像（男、女各 100 張）。
+這不是課程正式測試，結果只用於分析模型的泛化能力。
+程式已確認兩份資料集沒有完全相同的影像。
+
+\begin{table}[htbp]
+  \centering
+  \caption{最終模型在資料集 A 的回溯驗證結果（200 張）}
+  \label{tab:retrospective}
+  \begin{tabular}{@{}lccrrrrr@{}}
+    \toprule
+    方法 & 準確率（\%） & AUC & TN & FP & FN & TP & 推論時間（ms／張） \\
+    \midrule
+    PCA + Bayes & 50.0 & 0.1196 & 0  & 100 & 0 & 100 & 3.13 \\
+    LDA + Bayes & 70.0 & 0.7709 & 41 & 59  & 1 & 99  & 3.13 \\
+    PCA + MLP   & 53.0 & 0.6747 & 6  & 94  & 0 & 100 & 3.10 \\
+    LDA + MLP   & 70.0 & 0.7709 & 41 & 59  & 1 & 99  & 3.09 \\
+    \bottomrule
+  \end{tabular}
+  \par\vspace{2pt}{\small 以女性為正類；推論時間為 200 張一批的完整流程中位數除以張數。}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.8\linewidth]{retro-roc.pdf}
+  \caption{最終模型在資料集 A 之 ROC 曲線}
+  \label{fig:retro-roc}
+\end{figure}
+
+表\ref{tab:retrospective}與圖\ref{fig:retro-roc}顯示，四種方法在資料集 A 上的表現都遠低於交叉驗證。
+兩個 LDA 方法的準確率為 70.0\%、AUC 為 0.771，仍保有部分區分能力；PCA + MLP 的 AUC 為 0.675，但幾乎把所有影像都判為女性；
+PCA + Bayes 把 200 張影像全部判為女性，AUC 只有 0.120，低於隨機排序的 0.5，代表其分數排序與真實類別大致相反。
+所有方法的錯誤幾乎都是把男性判為女性（FP 59 至 100 張），女性則幾乎全部判對。
+
+為了解原因，我們以 64$\times$64 灰階特徵比較兩份資料集的整體統計：
+\begin{itemize}
+  \item 資料集 A 的平均亮度為 0.547、平均對比（每張影像像素標準差）為 0.242，資料集 B 分別為 0.455 與 0.138，A 明顯較亮、對比較高；A 中男性影像又比女性影像亮得多（0.621 對 0.474）。
+  \item 以資料集 B 擬合的 40 維 PCA 子空間（以 B 的平均為中心）可重建資料集 B 約 90\% 的變異，但只能重建資料集 A 約 62\% 的變異，表示 A 的影像有大量變化落在 B 的主成分之外。
+  \item 兩份資料集「女性平均影像減男性平均影像」的方向，餘弦相似度為 0.73，性別差異的方向大致一致但不完全相同。
+  \item 以 LDA（$\rho = 1$）投影後，資料集 B 的男、女平均分別為 $-0.58$ 與 $0.58$；資料集 A 的兩類平均卻移到 $0.24$ 與 $0.85$，類內標準差也從 0.06 擴大到 0.54。兩類仍有先後順序，所以 AUC 仍有 0.771，但兩類都偏到判定門檻 0 的女性一側，導致大量男性被判為女性。
+\end{itemize}
+這些結果說明，兩份資料集的拍攝條件（例如亮度、對比與取景）不同，造成明顯的資料分布偏移。
+PCA 方法保留的是資料集 B 的整體變異方向，最容易受到光線與取景差異影響；40 維完整共變異數的高斯模型又對特徵分布的形狀很敏感，因此 PCA + Bayes 失效最嚴重。
+LDA 只保留一個與類別有關的方向，對與性別無關的變化較不敏感，因此跨資料集時最穩定。
+交叉驗證只能估計「與訓練資料同一分布」的表現，課程正式測試集若與訓練資料的拍攝條件不同，實際表現可能明顯低於交叉驗證的結果。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{retro-confusion.pdf}
+  \caption{最終模型在資料集 A 之混淆矩陣}
+  \label{fig:retro-confusion}
+\end{figure}
+
+\section{研究限制}
+\label{sec:limitations}
+
+\begin{itemize}
+  \item 訓練資料僅 200 張，每折驗證子集只有 40 張，一張影像就造成 2.5 pp 的準確率變化，方法間的小差異不足以判斷優劣。
+  \item 各折訓練子集互相重疊，折間標準差只描述變異程度，不構成信賴區間或統計顯著性檢定。
+  \item 受試者分組依賴檔名中的編號，無法證明不同編號一定是不同的人；兩份資料集也無法從檔名確認是否包含同一批受試者。
+  \item 課程正式測試集尚未取得，跨資料集回溯驗證只能作為泛化能力的參考，不能取代正式測試。
+  \item 前處理只有灰階、縮放與強度正規化，沒有針對亮度或對比做正規化，也沒有人臉對齊，因此對拍攝條件的差異較敏感。
+  \item MLP 使用固定的 epoch 數，沒有使用提前停止；分類門檻固定為 0，沒有依資料調整，也沒有驗證分數的機率校準。
+  \item PCA 維度只比較 10、20、40 三個值；損失函數只在固定基準的超參數下比較，沒有分別調整學習率，MSE 也沒有納入正式程式與巢狀搜尋。
+  \item 計時結果受硬體、執行緒數與當下負載影響，只適合在同一台電腦上比較相對快慢。
+\end{itemize}
