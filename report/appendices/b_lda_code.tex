@@ -1,0 +1,25 @@
+\chapter{LDA 投影方向的 MATLAB 程式碼}
+\label{app:lda-code}
+
+本附錄收錄計算 Fisher LDA 投影方向 $\bm{w}$ 的程式碼，對應第\ref{sec:lda}節的正則化解 $(S_W + \alpha I)\bm{w} = \bm{\delta}$。
+程式碼取自本專題儲存庫 \path{src/features/lda/fitLDA.m}（程式版本 \texttt{e77193c}），
+報告目錄中的 \path{report/code/fitLDA.m} 為該檔案的副本，以下依原檔行號列出。
+
+程式碼\ref{lst:lda-main}計算兩類平均、類別平均差 $\bm{\delta}$ 與類內殘差矩陣 $R$。
+$R$ 的列為各樣本減去所屬類別平均的殘差，因此 $S_W = R^{\top}R$，程式只保存 $N\times D$ 的 $R$，不形成 $D\times D$ 的 $S_W$。
+正則化係數 $\alpha$ 依 $S_W$ 的跡與輸入維度縮放：$\alpha = \rho\,\operatorname{tr}(S_W)/D$，其中 $\rho$ 為設定的相對正則化係數。
+
+\lstinputlisting[linerange={29-71}, firstnumber=29,
+  caption={計算類別平均差、類內殘差與正則化係數（\texttt{fitLDA.m}）},
+  label={lst:lda-main}]{code/fitLDA.m}
+
+程式碼\ref{lst:lda-solve}的 \texttt{solveFisher} 求解 $(R^{\top}R + \alpha I)\bm{w} = \bm{\delta}$。
+解必落在 $\bm{\delta}$ 與 $R$ 各列所張成的子空間內，因此當 $D > N$ 時，程式先對 $[\hat{\bm{\delta}},\, R^{\top}]$ 做經濟型 QR 分解，
+把 4096 維的問題壓縮成至多 $N+1$ 維，再以 SVD 求解；若 $R^{\top}R$ 的特徵分解為 $V\operatorname{diag}(s_i^2)V^{\top}$，
+則正則化解在各特徵方向上的分量，與 $\bm{\delta}$ 在該方向的分量乘以 $\alpha/(s_i^2+\alpha)$ 成正比（程式中先依 $R$ 的範數縮放整個系統，避免數值溢位）。
+求得的解會代回原方程式檢查相對殘差，不超過 $10^{-6}$ 才接受，最後正規化為單位向量。
+主程式隨後翻轉符號，使女性類別的投影平均大於男性類別。
+
+\lstinputlisting[linerange={128-164}, firstnumber=128,
+  caption={以正則化 Fisher 準則求解投影方向（\texttt{solveFisher}）},
+  label={lst:lda-solve}]{code/fitLDA.m}

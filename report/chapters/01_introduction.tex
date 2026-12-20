@@ -29,6 +29,30 @@
 每種方法皆以訓練資料進行五折交叉驗證，比較分類準確率、ROC 曲線、AUC、特徵向量維度、模型參數量、訓練時間與推論時間；最終模型再以保留的獨立測試資料評估。
 四種方法、特徵擷取與分類器皆以 MATLAB 基礎功能自行實作，未使用 Statistics and Machine Learning Toolbox 或 Deep Learning Toolbox。
 
+\section{團隊分工}
+\label{sec:team-roles}
+
+程式工作依四條分類流程分工，如表\ref{tab:team-roles}所示。
+每條流程都是完整的分類系統，由負責的組員實作並驗證從前處理、特徵擷取、訓練、預測到評估的每一步；
+四條流程共用同一套影像前處理、資料切分與評估程式，因此結果可以直接比較。
+程式修改以 GitHub 的 issue 記錄需求、以 pull request 提交，各組員的貢獻可由提交紀錄追溯。
+
+\begin{table}[htbp]
+  \centering
+  \caption{組員分工}
+  \label{tab:team-roles}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    分類流程 & 組員 & 其他負責項目 \\
+    \midrule
+    PCA + 貝氏分類器 & \RolePCABayes & 影像前處理 \\
+    LDA + 貝氏分類器 & \RoleLDABayes & — \\
+    PCA + MLP & \RolePCAMLP & — \\
+    LDA + MLP & \RoleLDAMLP & 現場展示（Demo） \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
 \section{報告架構}
 \label{sec:organization}
 

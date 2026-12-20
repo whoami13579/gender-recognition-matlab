@@ -1,0 +1,125 @@
+\chapter{MLP 權重更新規則推導}
+\label{app:mlp-derivation}
+
+本附錄推導第\ref{sec:loss-and-updates}節的參數更新規則，符號與式\eqref{eq:mlp-forward}一致，並對應本專題 \path{src/classifiers/mlp/} 中的實作。
+
+\section{網路與目標函數}
+
+一個小批次含 $B$ 筆樣本，標準化後的輸入為 $A_0 \in \mathbb{R}^{B\times K}$，每一列為一筆樣本。
+網路共有 $L$ 層權重，第 $l$ 層的權重與偏置為 $W_l \in \mathbb{R}^{n_{l-1}\times n_l}$、$\bm{b}_l \in \mathbb{R}^{1\times n_l}$，
+其中 $n_0 = K$、$n_L = 1$。前向運算為
+\begin{align}
+  H_l &= A_{l-1} W_l + \bm{1}\bm{b}_l, & l &= 1,\dots,L, \label{eq:app-preact}\\
+  A_l &= \tanh(H_l), & l &= 1,\dots,L-1, \label{eq:app-hidden}\\
+  \bm{t} &= H_L, \qquad \bm{p} = \sigma(\bm{t}) = \frac{1}{1+e^{-\bm{t}}}, \label{eq:app-output}
+\end{align}
+其中 $\bm{1}$ 為全為 1 的 $B\times 1$ 向量，$\tanh$ 與 $\sigma$ 逐元素作用。
+本專題的預設架構為 $K \rightarrow 16 \rightarrow 1$，即 $L = 2$、$n_1 = 16$。
+
+第 $i$ 筆樣本的標籤 $y_i\in\{0,1\}$（1 為女性），二元交叉熵為
+$\ell_i = -y_i\log p_i - (1-y_i)\log(1-p_i)$，目標函數為式\eqref{eq:bce-loss}：
+\begin{equation}
+  J = \frac{1}{B}\sum_{i=1}^{B}\ell_i + \frac{\lambda}{2}\sum_{l=1}^{L}\lVert W_l\rVert_F^2 .
+  \label{eq:app-objective}
+\end{equation}
+以下記 $\Delta_l = \partial J/\partial H_l \in \mathbb{R}^{B\times n_l}$，為目標函數對第 $l$ 層預激活值的梯度。
+
+\section{輸出層的梯度}
+
+sigmoid 的導數為 $\sigma'(t) = \sigma(t)\bigl(1-\sigma(t)\bigr) = p(1-p)$。
+對單一樣本，
+\begin{equation}
+  \frac{\partial \ell_i}{\partial p_i} = -\frac{y_i}{p_i} + \frac{1-y_i}{1-p_i}
+  = \frac{p_i - y_i}{p_i(1-p_i)},
+\end{equation}
+由鏈鎖律，
+\begin{equation}
+  \frac{\partial \ell_i}{\partial t_i}
+  = \frac{\partial \ell_i}{\partial p_i}\cdot\frac{\partial p_i}{\partial t_i}
+  = \frac{p_i - y_i}{p_i(1-p_i)}\cdot p_i(1-p_i) = p_i - y_i .
+\end{equation}
+正則化項與 $H_L$ 無關，且 $J$ 對 $\ell_i$ 的係數為 $1/B$，因此輸出層的誤差為
+\begin{equation}
+  \Delta_L = \frac{\partial J}{\partial \bm{t}} = \frac{1}{B}(\bm{p} - \bm{y}) .
+  \label{eq:app-delta-output}
+\end{equation}
+sigmoid 的導數 $p(1-p)$ 與交叉熵的分母恰好相消，使輸出層梯度與預測誤差成正比；
+即使預測錯誤且 sigmoid 飽和（$p$ 接近 0 或 1），梯度仍接近 $\pm 1/B$，不會消失。
+
+\section{權重與偏置的梯度}
+
+由式\eqref{eq:app-preact}，$(H_l)_{ij} = \sum_k (A_{l-1})_{ik}(W_l)_{kj} + (\bm{b}_l)_j$，故
+$\partial (H_l)_{ij} / \partial (W_l)_{kj} = (A_{l-1})_{ik}$、$\partial (H_l)_{ij} / \partial (\bm{b}_l)_{j} = 1$。
+對所有樣本加總，並加上正則化項 $\frac{\lambda}{2}\lVert W_l\rVert_F^2$ 的梯度 $\lambda W_l$：
+\begin{align}
+  \frac{\partial J}{\partial (W_l)_{kj}} &= \sum_{i=1}^{B} (A_{l-1})_{ik}(\Delta_l)_{ij} + \lambda (W_l)_{kj}
+  &&\Longrightarrow&
+  \nabla_{W_l} J &= A_{l-1}^{\top}\Delta_l + \lambda W_l , \label{eq:app-grad-w}\\
+  \frac{\partial J}{\partial (\bm{b}_l)_{j}} &= \sum_{i=1}^{B} (\Delta_l)_{ij}
+  &&\Longrightarrow&
+  \nabla_{\bm{b}_l} J &= \bm{1}^{\top}\Delta_l . \label{eq:app-grad-b}
+\end{align}
+偏置項不納入正則化，因此其梯度沒有 $\lambda$ 項。
+
+\section{誤差的反向傳遞}
+
+$H_l$ 經由 $A_{l-1}$ 依賴於 $H_{l-1}$。先對 $A_{l-1}$ 微分：
+\begin{equation}
+  \frac{\partial J}{\partial (A_{l-1})_{ik}} = \sum_{j=1}^{n_l} (\Delta_l)_{ij}(W_l)_{kj}
+  \quad\Longrightarrow\quad
+  \frac{\partial J}{\partial A_{l-1}} = \Delta_l W_l^{\top} .
+\end{equation}
+隱藏層 $A_{l-1} = \tanh(H_{l-1})$，且 $\tanh'(h) = 1 - \tanh^2(h)$，逐元素套用鏈鎖律得
+\begin{equation}
+  \Delta_{l-1} = \bigl(\Delta_l W_l^{\top}\bigr) \odot \bigl(1 - A_{l-1}\odot A_{l-1}\bigr),
+  \qquad l = L, L-1, \dots, 2,
+  \label{eq:app-backprop}
+\end{equation}
+其中 $\odot$ 為逐元素乘法。
+由式\eqref{eq:app-delta-output}出發，依式\eqref{eq:app-backprop}由輸出層往輸入層逐層計算 $\Delta_l$，
+再代入式\eqref{eq:app-grad-w}與式\eqref{eq:app-grad-b}，即得所有參數的梯度。
+
+以預設架構 $K\rightarrow16\rightarrow1$（$L=2$）為例：
+\begin{align*}
+  \Delta_2 &= \tfrac{1}{B}(\bm{p}-\bm{y}) \in \mathbb{R}^{B\times 1}, \\
+  \nabla_{W_2} J &= A_1^{\top}\Delta_2 + \lambda W_2 \in \mathbb{R}^{16\times 1}, \qquad
+  \nabla_{\bm{b}_2} J = \bm{1}^{\top}\Delta_2, \\
+  \Delta_1 &= (\Delta_2 W_2^{\top}) \odot (1 - A_1\odot A_1) \in \mathbb{R}^{B\times 16}, \\
+  \nabla_{W_1} J &= A_0^{\top}\Delta_1 + \lambda W_1 \in \mathbb{R}^{K\times 16}, \qquad
+  \nabla_{\bm{b}_1} J = \bm{1}^{\top}\Delta_1 .
+\end{align*}
+
+\section{動量梯度下降更新}
+
+每個參數 $\theta \in \{W_l, \bm{b}_l\}$ 各有一個與其同形狀的速度 $V_{\theta}$，初始為零。
+對每個小批次，先在更新前的參數上計算所有梯度，再同時更新：
+\begin{equation}
+  V_{\theta} \leftarrow \beta V_{\theta} - \eta\,\nabla_{\theta} J, \qquad
+  \theta \leftarrow \theta + V_{\theta},
+  \label{eq:app-momentum}
+\end{equation}
+其中 $\eta$ 為學習率、$\beta$ 為動量係數。展開兩步可得等價形式
+\begin{equation}
+  \theta^{(s+1)} = \theta^{(s)} - \eta\,\nabla_{\theta} J\bigl(\theta^{(s)}\bigr) + \beta\bigl(\theta^{(s)} - \theta^{(s-1)}\bigr),
+\end{equation}
+即在一般梯度下降上加入前一步的位移，使連續同向的梯度累積加速、來回振盪的分量互相抵銷\parencite{polyak1964some}。
+以權重為例，代入式\eqref{eq:app-grad-w}，完整的更新規則為
+\begin{equation}
+  V_{W_l} \leftarrow \beta V_{W_l} - \eta\bigl(A_{l-1}^{\top}\Delta_l + \lambda W_l\bigr), \qquad
+  W_l \leftarrow W_l + V_{W_l} ,
+\end{equation}
+其中 $\lambda W_l$ 項使權重每步向零收縮，即 L2 正則化的權重衰減效果。
+每個 epoch 先以固定種子的亂數流重新排列訓練樣本，再依序取每 $B$ 筆組成小批次更新；
+固定基準（表\ref{tab:baseline-config}）中 $\eta = 0.01$、$\beta = 0.9$、$B = 16$、$\lambda = 10^{-4}$，
+單折 160 筆訓練樣本每個 epoch 更新 10 次，300 個 epoch 共更新 3{,}000 次。
+
+\section{數值穩定的實作}
+
+直接計算 $\log p_i$ 與 $\log(1-p_i)$ 在 $|t_i|$ 很大時會溢位或得到 $\log 0$。
+令 $m_i = (1-2y_i)\,t_i$（預測錯誤方向的 logit），交叉熵可改寫為
+\begin{equation}
+  \ell_i = \log\bigl(1 + e^{m_i}\bigr) = \max(m_i, 0) + \log\bigl(1 + e^{-|m_i|}\bigr),
+\end{equation}
+右式中指數的輸入恆不為正，不會溢位。
+同理 $p_i - y_i = (1-2y_i)\,\sigma(m_i)$，實作依 $m_i$ 的正負選擇 $\sigma(m_i) = 1/(1+e^{-m_i})$ 或 $e^{m_i}/(1+e^{m_i})$ 的形式計算，
+避免 $p_i$ 接近 $y_i$ 時兩個相近數相減的誤差。

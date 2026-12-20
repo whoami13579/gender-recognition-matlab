@@ -82,7 +82,8 @@ report/
   config/metadata.local.example.tex   template for the git-ignored personal details
   frontmatter/             cover, abstracts, optional acknowledgements
   chapters/                chapters 1–5
-  appendices/              reproduction steps
+  appendices/              A reproduction steps, B LDA code, C MLP update-rule derivation
+  code/fitLDA.m            copy of src/features/lda/fitLDA.m listed in appendix B
   figures/                 TikZ flowchart and figures exported from MATLAB
   tables/                  table sources
   references.bib           bibliography (biblatex)
@@ -91,11 +92,12 @@ report/
 ## Writing workflow
 
 - **Modes.** `\usepackage[submission]{ccureport}` (now the default in `main.tex`) hides the notes and stops the build at any remaining `\Placeholder`. It also turns an abstract longer than one page into an error. Switch to `[review]` while editing to see the blue 撰寫提示 notes and red 【待填：…】 placeholders, which are logged as warnings.
-- **Personal details.** Keep names, student IDs and the team number out of the public repository. Copy `config/metadata.local.example.tex` to `config/metadata.local.tex`, which is git-ignored, and replace each `\FillBlank` with one `\Member{姓名}{學號}` line per team member. A `\FillBlank` left in place prints an empty line for handwriting. Only the submission edition (`main.tex`) loads the local file.
+- **Personal details.** Keep names, student IDs and the team number out of the public repository. Copy `config/metadata.local.example.tex` to `config/metadata.local.tex`, which is git-ignored, and replace each `\FillBlank` with one `\Member{姓名}{學號}` line per team member. Fill `\RolePCABayes`, `\RoleLDABayes`, `\RolePCAMLP` and `\RoleLDAMLP` with the names for the team-role table (Section 1.3); the public edition shows （公開版不列出） instead. A `\FillBlank` left in place prints an empty line for handwriting. Only the submission edition (`main.tex`) loads the local file.
 - **Results.** Take every number, chart and table from verified experiment artifacts. Name the run that each one comes from. Never present retrospective validation or general evaluation as the official independent test. That test uses the reserved course holdout of 50 images per class. If it has not been run, state its status instead of reporting results.
 - **Figures.** Export charts from MATLAB with `run_demo` option **13**, then copy the PDFs to `figures/`. `\FigureOrPlaceholder{file.pdf}{description}` includes `figures/file.pdf` when it exists and draws a labelled placeholder otherwise. Do not add face images, private metadata or restricted course files.
 - **Citations.** Add sources to `references.bib` and cite them with `\parencite{key}` or `\textcite{key}`. biblatex-apa formats the references in APA 7 style. Add only sources the team has consulted, and check each DOI.
 - **Cross-references.** Label with the `chap:`, `sec:`, `fig:`, `tab:`, `eq:` and `app:` prefixes. Write `第\ref{chap:methodology}章`, `圖\ref{fig:pipeline}`, `表\ref{tab:cv-results}` and `式\eqref{eq:pca-projection}` without `~`. xeCJK spaces Chinese and Latin text automatically.
+- **Code listings.** Docker builds mount only `report/`, so appendix B lists `code/fitLDA.m`, a copy of `src/features/lda/fitLDA.m` at commit `e77193c`. If the source file changes, copy it again and update the `linerange` values in `appendices/b_lda_code.tex`.
 - **Sources under figures and tables.** Put `\FigureSource{…}` directly below any figure or table adapted from the literature.
 
 ## CCU format requirements

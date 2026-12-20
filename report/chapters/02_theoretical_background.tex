@@ -17,10 +17,33 @@
 第 $i$ 個主成分的變異量為 $\lambda_i = \sigma_i^2/(N-1)$，前 $K$ 個成分的累積解釋變異比例為 $\sum_{i\le K}\lambda_i/\sum_{j}\lambda_j$。
 $K$ 越大，保留的影像細節越多，但後續分類器需估計的參數也越多。
 
-中心化矩陣的秩不超過 $\min(N-1, D)$。
-本專題 $D = 4096$，而單折訓練子集只有 $N = 160$ 筆樣本，有效主成分至多 159 個。
-若先形成 $D\times D$ 的共變異數矩陣再做特徵分解，需要處理約 1{,}680 萬個元素，而且矩陣必然奇異；
-直接對 $N\times D$ 的 $X_c$ 做經濟型 SVD 可得到相同的主成分方向，計算量與記憶體需求都較小。
+\paragraph{散佈矩陣的記憶體需求}
+依講義的定義，主成分為散佈矩陣
+\begin{equation}
+  S = X_c^{\top} X_c = \sum_{i=1}^{N} (\bm{x}_i - \bm{\mu})^{\top}(\bm{x}_i - \bm{\mu})
+  \label{eq:pca-scatter}
+\end{equation}
+的特徵向量，$S$ 為 $D\times D$ 的對稱矩陣。
+本專題 $D = 4096$，以倍精度浮點數（每個元素 8 bytes）儲存 $S$ 需要
+$4096^2 \times 8 = 134{,}217{,}728$ bytes，即 128~MiB；
+形成 $S$ 需要約 $ND^2$ 次乘加，對 $D\times D$ 矩陣做完整特徵分解的計算量則為 $O(D^3)$。
+
+\paragraph{特徵向量的計算方式}
+本專題不形成 $S$，而是直接對中心化資料做經濟型奇異值分解 $X_c = U\Sigma V^{\top}$。
+代入式\eqref{eq:pca-scatter}得
+\begin{equation}
+  S = V\Sigma U^{\top} U \Sigma V^{\top} = V\Sigma^{2}V^{\top},
+  \label{eq:pca-svd-eig}
+\end{equation}
+因此 $V$ 的各行就是 $S$ 的特徵向量，對應的特徵值為 $\sigma_i^2$，與式\eqref{eq:pca-projection}使用的方向相同。
+單折訓練子集的 $X_c$ 只有 $160 \times 4096$ 個元素，以倍精度儲存約 5~MiB，遠小於 $S$ 的 128~MiB。
+
+\paragraph{PCA 維度的理論上限}
+$X_c$ 的每一行總和為零，各列線性相依，因此 $\operatorname{rank}(X_c) \le \min(N-1, D)$，
+$S$ 至多有 $\min(N-1, D)$ 個非零特徵值，超過此數目的主成分變異量為零、不含任何資訊。
+本專題 $D = 4096$ 遠大於樣本數，上限由樣本數決定：
+以全部 200 張訓練影像擬合時至多 199 維，單折訓練子集（$N = 160$）至多 159 維。
+實際可用的維度還會受數值秩限制，因此實作只保留數值上非零的成分。
 
 \section{Fisher 線性判別分析}
 \label{sec:lda}
@@ -32,10 +55,23 @@ Fisher 線性判別分析（linear discriminant analysis, LDA）利用類別標�
   \qquad S_B = \bm{\delta}\bm{\delta}^{\top}.
   \label{eq:fisher-criterion}
 \end{equation}
-當 $S_W$ 可逆時，最佳方向正比於 $S_W^{-1}\bm{\delta}$；$S_B$ 的秩為 1，因此二類問題只產生一個判別特徵。
+當 $S_W$ 可逆時，最佳方向正比於 $S_W^{-1}\bm{\delta}$。
+
+\paragraph{直接套用講義公式的困難}
+講義的解 $\bm{w} = S_W^{-1}(\bm{\mu}_1 - \bm{\mu}_0)^{\top}$ 需要 $S_W$ 可逆。
 各類殘差的列總和為零，故 $\operatorname{rank}(S_W)\le\min(N-2, D)$。
-本專題 $D = 4096$ 遠大於 $N$，$S_W$ 必為奇異，需加入正則化項 $\alpha I$，改解 $(S_W + \alpha I)\bm{w} = \bm{\delta}$。
+本專題 $D = 4096$，而單折訓練子集只有 $N = 160$ 筆樣本，$S_W$ 的秩至多 158，遠小於 4096，因此 $S_W$ 必為奇異、無法求反矩陣；
+即使改用虛擬反矩陣，結果也會被數值上接近零的特徵值主導而不穩定。
+此外 $S_W$ 與 PCA 的散佈矩陣一樣是 $4096\times4096$ 的矩陣，需要 128~MiB 的記憶體。
+本專題的解法是加入正則化項 $\alpha I$，改解 $(S_W + \alpha I)\bm{w} = \bm{\delta}$，並且不形成 $S_W$，而以類內殘差矩陣的分解求解（見第\ref{chap:methodology}章與附錄\ref{app:lda-code}）。
 $\alpha$ 越小，方向越偏向類內變異很小（甚至為零）的方向；$\alpha$ 越大，方向越接近類別平均差 $\bm{\delta}$。
+
+\paragraph{LDA 維度的理論上限}
+有 $C$ 個類別時，類間散佈矩陣 $S_B = \sum_{c} N_c(\bm{\mu}_c - \bm{\mu})^{\top}(\bm{\mu}_c - \bm{\mu})$ 由 $C$ 個向量組成，
+而這些向量以 $N_c$ 加權後總和為零，因此 $\operatorname{rank}(S_B) \le C - 1$。
+Fisher 準則的判別方向來自 $S_W^{-1}S_B$ 的非零特徵值，至多 $C-1$ 個，因此 LDA 的維度上限為 $C - 1$。
+本專題只有男、女兩類，$C = 2$，LDA 至多一維；二類時 $S_B$ 正比於 $\bm{\delta}\bm{\delta}^{\top}$，與式\eqref{eq:fisher-criterion}一致。
+因此 LDA 無法像 PCA 那樣調整輸出維度，可調整的只有正則化係數。
 
 PCA 與 LDA 的差異在於：PCA 為非監督式方法，保留整體變異量，所得方向不一定與類別有關；
 LDA 為監督式方法，直接以類別可分性為目標，二類時只輸出一維特徵。
@@ -79,4 +115,4 @@ tanh 讓隱藏層輸出落在 $(-1,1)$ 且以零為中心，sigmoid 則把輸出
 倒傳遞以鏈鎖律由輸出往輸入計算梯度。
 以平均二元交叉熵為損失時，輸出層對 logit 的梯度為 $(\sigma(t)-y)/B$，其中 $B$ 為小批次大小；
 往前一層傳遞時乘上權重轉置，再乘以 tanh 的導數 $1 - A_{l-1}^{2}$。
-訓練目標與參數更新規則詳見第\ref{sec:loss-and-updates}節。
+訓練目標與參數更新規則詳見第\ref{sec:loss-and-updates}節，完整推導見附錄\ref{app:mlp-derivation}。

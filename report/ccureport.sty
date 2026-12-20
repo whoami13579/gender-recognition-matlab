@@ -129,6 +129,13 @@
 % Mathematics, figures, tables and colour
 \RequirePackage{amsmath, amssymb, bm}
 \RequirePackage{graphicx}
+% MATLAB listings in the appendices (code copied into report/code/)
+\RequirePackage{listings}
+\lstset{language=Matlab, basicstyle=\ttfamily\footnotesize\linespread{1.0}\selectfont,
+  numbers=left, numberstyle=\tiny\color{gray}, frame=single, breaklines=true,
+  columns=fullflexible, keepspaces=true, showstringspaces=false,
+  keywordstyle=\color{blue!60!black}, commentstyle=\color{green!40!black}}
+\AtBeginDocument{\renewcommand\lstlistingname{程式碼}}
 \RequirePackage{booktabs, array}
 \RequirePackage{xcolor}
 \RequirePackage{tikz}
